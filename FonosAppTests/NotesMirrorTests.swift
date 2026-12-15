@@ -51,8 +51,13 @@ final class NotesMirrorTests {
 
     private var mirror: NotesMirror { NotesMirror(root: root) }
 
-    private func note(_ text: String, id: UUID = UUID(), created: TimeInterval = 0) -> NotesMirror.Note {
-        NotesMirror.Note(id: id, createdAt: Date(timeIntervalSince1970: created), markdown: text)
+    private func note(
+        _ text: String,
+        id: UUID = UUID(),
+        created: TimeInterval = 0,
+        slug: String? = nil
+    ) -> NotesMirror.Note {
+        NotesMirror.Note(id: id, createdAt: Date(timeIntervalSince1970: created), markdown: text, slug: slug)
     }
 
     /// Every file under the root, as sorted relative paths.
@@ -277,5 +282,92 @@ final class NotesMirrorTests {
         #expect(NotesMirror.noteNumber("007.md") == 7)
         #expect(NotesMirror.noteNumber("Work.md") == nil)
         #expect(NotesMirror.noteNumber(".md") == nil)
+    }
+
+    // MARK: - Slug filenames (article notes)
+
+    @Test("slugify folds accents, lowercases and joins words with single dashes")
+    func slugifyBasics() {
+        #expect(NotesMirror.slugify("Café Crème: ¿Qué pasó?") == "cafe-creme-que-paso")
+        #expect(NotesMirror.slugify("  Hello,   World!!! ") == "hello-world")
+        #expect(NotesMirror.slugify("Ñandú 2026") == "nandu-2026")
+        #expect(NotesMirror.slugify("--Already-Slugged--") == "already-slugged")
+    }
+
+    @Test("slugify gives nil when nothing usable is left")
+    func slugifyEmpty() {
+        #expect(NotesMirror.slugify("") == nil)
+        #expect(NotesMirror.slugify("   ") == nil)
+        #expect(NotesMirror.slugify("!!! ??? ***") == nil)
+        #expect(NotesMirror.slugify("日本語") == nil)
+    }
+
+    @Test("slugify cuts long titles without leaving a trailing dash")
+    func slugifyTruncates() {
+        let long = String(repeating: "a", count: 79) + " bcd"
+        #expect(NotesMirror.slugify(long) == String(repeating: "a", count: 79))
+        #expect((NotesMirror.slugify(String(repeating: "word ", count: 40))?.count ?? 0) <= 80)
+        #expect(NotesMirror.slugify("abcdef", maxLength: 3) == "abc")
+    }
+
+    @Test("a note with a slug is written as <slug>.md, beside numbered notes")
+    func slugNoteFilename() throws {
+        let result = mirror.sync([
+            note("plain", created: 1),
+            note("# Article", created: 2, slug: "my-article"),
+            note("plain 2", created: 3),
+        ])
+        #expect(result == NotesMirror.Result(written: 3))
+        #expect(try files() == [".fonos-mirror.json", "001.md", "002.md", "my-article.md"])
+        #expect(try text("my-article.md") == "# Article")
+        #expect(try text("002.md") == "plain 2")
+    }
+
+    @Test("two notes with the same slug get -2, the oldest keeps the plain name")
+    func slugCollision() throws {
+        mirror.sync([
+            note("newer", created: 2, slug: "same"),
+            note("older", created: 1, slug: "same"),
+        ])
+        #expect(try text("same.md") == "older")
+        #expect(try text("same-2.md") == "newer")
+    }
+
+    @Test("a slug note keeps its filename across runs and edits")
+    func slugIsStable() throws {
+        let id = UUID()
+        mirror.sync([note("one", id: id, slug: "post")])
+        let result = mirror.sync([note("two", id: id, slug: "post")])
+        #expect(result == NotesMirror.Result(written: 1))
+        #expect(try files() == [".fonos-mirror.json", "post.md"])
+        #expect(try text("post.md") == "two")
+    }
+
+    @Test("an unowned file at the slug's name is never overwritten")
+    func slugSkipsForeignFile() throws {
+        try put("mine", at: "post.md")
+        mirror.sync([note("note", slug: "post")])
+        #expect(try text("post.md") == "mine")
+        #expect(try text("post-2.md") == "note")
+    }
+
+    @Test("two slugged notes never share a name that differs only in case")
+    func slugCaseInsensitive() throws {
+        let first = UUID(), second = UUID()
+        // An older manifest gave the first note "Post.md".
+        mirror.sync([note("first", id: first, created: 1, slug: "Post")])
+        mirror.sync([
+            note("first", id: first, created: 1, slug: "Post"),
+            note("second", id: second, created: 2, slug: "post"),
+        ])
+        #expect(try text("Post.md") == "first")
+        #expect(try text("post-2.md") == "second")
+    }
+
+    @Test("a slug that looks like a number does not collide with numbered notes")
+    func numericSlug() throws {
+        mirror.sync([note("article", created: 1, slug: "001"), note("plain", created: 2)])
+        #expect(try text("001.md") == "article")
+        #expect(try text("002.md") == "plain")
     }
 }

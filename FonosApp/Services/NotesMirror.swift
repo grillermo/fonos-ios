@@ -50,7 +50,9 @@ struct PlainMirrorFileSystem: MirrorFileSystem {
 }
 
 /// One-way mirror of notes into a folder: one Markdown file per note,
-/// numbered in the order the notes were created (`001.md`, `002.md`, …).
+/// numbered in the order the notes were created (`001.md`, `002.md`, …);
+/// article notes are named after their title instead (`my-article.md`,
+/// `my-article-2.md` on a clash).
 ///
 /// The phone is the source of truth. A note keeps its number for as long as it
 /// exists; new notes take the next number. Files whose bytes already match are
@@ -67,6 +69,8 @@ struct NotesMirror: Sendable {
         let id: UUID
         let createdAt: Date
         let markdown: String
+        /// Article notes are named `<slug>.md` instead of a number.
+        var slug: String? = nil
     }
 
     /// Counts of note files.
@@ -102,6 +106,31 @@ struct NotesMirror: Sendable {
         return Int(digits)
     }
 
+    /// `Café Crème: ¿Qué?` → `cafe-creme-que`: diacritics folded, lowercased,
+    /// every run of anything but ASCII letters and digits turned into one
+    /// dash, no dash at either end, at most `maxLength` characters. Nil when
+    /// nothing is left.
+    static func slugify(_ title: String, maxLength: Int = 80) -> String? {
+        let folded = title
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+            .lowercased()
+        var slug = ""
+        var pendingDash = false
+        for scalar in folded.unicodeScalars {
+            if scalar.isASCII, CharacterSet.alphanumerics.contains(scalar) {
+                if pendingDash, !slug.isEmpty { slug.append("-") }
+                pendingDash = false
+                slug.unicodeScalars.append(scalar)
+            } else {
+                pendingDash = true
+            }
+        }
+        if slug.count > maxLength { slug = String(slug.prefix(maxLength)) }
+        while slug.hasSuffix("-") { slug.removeLast() }
+        return slug.isEmpty ? nil : slug
+    }
+
     @discardableResult
     func sync(_ notes: [Note]) -> Result {
         var result = Result()
@@ -128,27 +157,55 @@ struct NotesMirror: Sendable {
         }
         var paths: [UUID: String] = [:]
         var used = Set<Int>()
-        // Notes keep the number they had, including one from an old subfolder,
-        // as long as no older note already took it.
-        for note in ordered {
-            guard let old = previous[note.id.uuidString],
-                  let number = Self.noteNumber((old as NSString).lastPathComponent),
-                  !used.contains(number)
-            else { continue }
-            let path = Self.noteFilename(number)
-            guard isAvailable(path, for: note) else { continue }
-            used.insert(number)
+        // Lowercased, because iCloud Drive and APFS ignore case.
+        var usedPaths = Set<String>()
+
+        func claim(_ path: String, for note: Note) {
             paths[note.id] = path
+            usedPaths.insert(path.lowercased())
+            if let number = Self.noteNumber(path) { used.insert(number) }
         }
+
+        func isFree(_ path: String, for note: Note) -> Bool {
+            !usedPaths.contains(path.lowercased()) && isAvailable(path, for: note)
+        }
+
+        // Notes keep the file they had, as long as no older note already took
+        // it: a numbered note its number (also from an old subfolder), an
+        // article note its root file.
+        for note in ordered {
+            guard let old = previous[note.id.uuidString] else { continue }
+            let path: String
+            if note.slug?.isEmpty == false {
+                guard !old.contains("/") else { continue }
+                path = old
+            } else {
+                guard let number = Self.noteNumber((old as NSString).lastPathComponent) else { continue }
+                path = Self.noteFilename(number)
+            }
+            guard isFree(path, for: note) else { continue }
+            claim(path, for: note)
+        }
+
         var next = (used.max() ?? 0) + 1
         for note in ordered where paths[note.id] == nil {
-            var path = Self.noteFilename(next)
-            while !isAvailable(path, for: note) {
+            if let slug = note.slug, !slug.isEmpty {
+                var suffix = 1
+                var path = "\(slug).md"
+                while !isFree(path, for: note) {
+                    suffix += 1
+                    path = "\(slug)-\(suffix).md"
+                }
+                claim(path, for: note)
+            } else {
+                var path = Self.noteFilename(next)
+                while !isFree(path, for: note) {
+                    next += 1
+                    path = Self.noteFilename(next)
+                }
+                claim(path, for: note)
                 next += 1
-                path = Self.noteFilename(next)
             }
-            paths[note.id] = path
-            next += 1
         }
 
         var manifest: [String: String] = [:]
