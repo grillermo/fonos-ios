@@ -10,6 +10,7 @@ import Testing
 import SwiftData
 import Foundation
 import AVFoundation
+import SwiftUI
 @testable import FonosApp
 
 // MARK: - Mock STT provider
@@ -88,6 +89,22 @@ private func makeRecordFlowContainer() throws -> ModelContainer {
     let schema = Schema([NoteEntry.self])
     let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     return try ModelContainer(for: schema, configurations: [config])
+}
+
+// MARK: - View helpers
+
+@MainActor
+private func waitUntil(_ condition: () -> Bool) async throws {
+    for _ in 0..<250 where !condition() {
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    try #require(condition())
+}
+
+@MainActor
+private func textView(in view: UIView?) -> UITextView? {
+    guard let view else { return nil }
+    return view as? UITextView ?? view.subviews.lazy.compactMap { textView(in: $0) }.first
 }
 
 // MARK: - Tests
@@ -276,6 +293,55 @@ struct NoteINV06RecordFlowTests {
         #expect(viewModel.recordingState == .done)
         #expect(noteService.allEntries().map(\.rawText) == ["https://example.com/a\n\nspoken"])
         #expect(viewModel.lastCreatedEntryID == article.id)
+    }
+
+    // MARK: - Deep link while the editor is open
+
+    /// Hosts the real view, because the bug is in which sheet SwiftUI presents.
+    @Test("A link arriving while the note editor is open closes it, then records into the note")
+    func linkClosesEditorThenRecords() async throws {
+        let noteService = NoteService(modelContainer: try makeRecordFlowContainer())
+        let sttMock = MockSTTProvider(transcript: "first thought")
+        let capture = NoteCaptureDouble()
+        let viewModel = NoteViewModel(noteService: noteService, sttProvider: sttMock, audioCapture: capture)
+        func link() -> NotesView {
+            NotesView(
+                noteService: noteService,
+                noteViewModel: viewModel,
+                recordingRequest: NoteRecordingDeepLinkRequest(url: "https://example.com/a", title: "A")
+            )
+        }
+
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: link())
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        try await waitUntil { capture.isRecording }
+        viewModel.stopRecording()
+        // The recording sheet closes itself and the note's editor opens.
+        try await waitUntil { textView(in: host.presentedViewController?.view) != nil }
+        let editor = try #require(textView(in: host.presentedViewController?.view))
+        // Typed just before the link, so only the closing save can keep it.
+        editor.selectedRange = NSRange(location: editor.text.utf16.count, length: 0)
+        editor.insertText(" typed")
+
+        sttMock.transcript = "second thought"
+        host.rootView = link()
+        try await waitUntil { capture.isRecording }
+        // The recording sheet is up, with no editor under or over it.
+        #expect(textView(in: host.presentedViewController?.view) == nil)
+        #expect(host.presentedViewController?.presentedViewController == nil)
+        viewModel.stopRecording()
+        let expected = "# A\nhttps://example.com/a\n\nfirst thought typed second thought"
+        // The editor comes back afterwards, showing everything.
+        try await waitUntil { textView(in: host.presentedViewController?.view)?.text == expected }
+        #expect(noteService.allEntries().map(\.rawText) == [expected])
     }
 
     // MARK: - Workflow recipe

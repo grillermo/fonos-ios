@@ -14,6 +14,8 @@ struct NotesView: View {
     /// The article note a deep-link recording goes into; nil for a new note.
     @State private var recordingTargetEntryID: UUID?
     @State private var editingEntry: NoteEntry?
+    /// A deep link that arrived over the editor, held until it has closed.
+    @State private var requestAwaitingEditorClose: NoteRecordingDeepLinkRequest?
     @State private var handledRecordingRequestID: UUID?
     @State private var routeError: String?
     @State private var persistenceError: String?
@@ -103,7 +105,7 @@ struct NotesView: View {
                     onDismiss: { isRecording = false }
                 )
             }
-            .sheet(item: $editingEntry, onDismiss: reloadEntries) { entry in
+            .sheet(item: $editingEntry, onDismiss: editorDismissed) { entry in
                 EditNoteSheet(entry: entry, noteViewModel: noteViewModel) { text in
                     try noteService.updateEntry(entry.id, text: text)
                 }
@@ -231,6 +233,14 @@ struct NotesView: View {
         editingEntry = entry
     }
 
+    private func editorDismissed() {
+        reloadEntries()
+        if let request = requestAwaitingEditorClose {
+            requestAwaitingEditorClose = nil
+            openAndRecord(request: request)
+        }
+    }
+
     private func retry(_ id: UUID) {
         Task {
             do {
@@ -265,7 +275,9 @@ struct NotesView: View {
 
     /// Starts recording for a deep link (into the article's note when the link
     /// names a URL, else a new note) unless one is already starting or in
-    /// progress.
+    /// progress. An open editor is closed first, and recording starts once it
+    /// has: it saves as it closes, and left open it would hold an older copy of
+    /// the note than the one the transcript is added to.
     private func openAndRecord(request: NoteRecordingDeepLinkRequest) {
         guard !noteViewModel.isCapturePendingOrActive else {
             routeError = "A voice note is already starting or recording. Finish it before starting another."
@@ -277,6 +289,12 @@ struct NotesView: View {
             return
         case .idle, .done, .error:
             break
+        }
+        // A second link while the editor is closing replaces the first.
+        guard editingEntry == nil, requestAwaitingEditorClose == nil else {
+            requestAwaitingEditorClose = request
+            editingEntry = nil
+            return
         }
         if let url = request.url {
             do {
