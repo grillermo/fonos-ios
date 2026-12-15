@@ -27,6 +27,72 @@ struct NoteAutosaverTests {
         NoteAutosaver(originalText: original, save: { try log.save($0) })
     }
 
+    /// A note as the autosaver sees it: what is stored can also be appended
+    /// to behind the editor's back, as a background retry does.
+    private func makeStoredAutosaver(_ original: String) throws -> (NoteAutosaver, NoteService, UUID) {
+        let service = NoteService()
+        let id = try service.addEntry(rawText: original).id
+        let autosaver = NoteAutosaver(
+            originalText: original,
+            load: { service.shownText(of: id) },
+            save: { try service.updateEntry(id, text: $0) }
+        )
+        return (autosaver, service, id)
+    }
+
+    private func stored(_ service: NoteService) -> String? { service.allEntries().first?.rawText }
+
+    @Test("text appended behind an untouched editor is picked up, not overwritten")
+    func picksUpAppendedText() throws {
+        let (autosaver, service, id) = try makeStoredAutosaver("one")
+        _ = try service.appendToEntry(id, text: "two")
+
+        #expect(autosaver.autosave("one") == "one two")
+        #expect(stored(service) == "one two")
+    }
+
+    @Test("appended text and the user's own edit are both kept")
+    func mergesAppendedTextWithEdit() throws {
+        let (autosaver, service, id) = try makeStoredAutosaver("one")
+        _ = try service.appendToEntry(id, text: "two")
+
+        #expect(autosaver.autosave("zero one") == "zero one two")
+        #expect(stored(service) == "zero one two")
+        // Merged once only.
+        #expect(autosaver.autosave("zero one two") == "zero one two")
+        #expect(stored(service) == "zero one two")
+    }
+
+    @Test("appending under an article header keeps its blank line")
+    func appendsUnderHeader() throws {
+        let (autosaver, service, id) = try makeStoredAutosaver("# Title\n\n")
+        _ = try service.appendToEntry(id, text: "two")
+
+        #expect(autosaver.autosave("# Title\n\n") == "# Title\n\ntwo")
+    }
+
+    @Test("a note cleared in the editor still receives appended text")
+    func appendsToClearedText() throws {
+        let (autosaver, service, id) = try makeStoredAutosaver("one")
+        _ = try service.appendToEntry(id, text: "two")
+
+        #expect(autosaver.autosave("") == "two")
+        #expect(stored(service) == "two")
+    }
+
+    @Test("a failed save after an append does not append it twice")
+    func failedSaveDoesNotDuplicateAppendedText() {
+        let log = SaveLog()
+        let autosaver = NoteAutosaver(originalText: "one", load: { "one two" }, save: { try log.save($0) })
+
+        log.failing = true
+        let shown = autosaver.autosave("zero one")
+        log.failing = false
+
+        #expect(autosaver.autosave(shown) == "zero one two")
+        #expect(log.saved == ["zero one two"])
+    }
+
     @Test("changed text is saved")
     func savesChangedText() {
         let log = SaveLog()

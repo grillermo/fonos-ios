@@ -3,7 +3,9 @@ import SwiftUI
 /// Opens a note's text for editing, with the cursor at the end so new text
 /// can be appended straight away, by typing or with the microphone. The text
 /// is saved every second and when the sheet is swiped closed, so there is no
-/// Done or Cancel; closing the app loses at most the last second.
+/// Done or Cancel; closing the app loses at most the last second. Text added
+/// to the note from elsewhere while it is open (a background retry) shows up
+/// in the editor within a second.
 struct EditNoteSheet: View {
     @ObservedObject var noteViewModel: NoteViewModel
     let onSave: (String) throws -> Void
@@ -22,13 +24,14 @@ struct EditNoteSheet: View {
     init(
         entry: NoteEntry,
         noteViewModel: NoteViewModel,
+        load: @escaping () -> String?,
         onSave: @escaping (String) throws -> Void
     ) {
         let shownText = entry.processedText ?? entry.rawText
         self.noteViewModel = noteViewModel
         self.onSave = onSave
         self.entryID = entry.id
-        self._autosaver = State(initialValue: NoteAutosaver(originalText: shownText, save: onSave))
+        self._autosaver = State(initialValue: NoteAutosaver(originalText: shownText, load: load, save: onSave))
         self._text = State(initialValue: shownText)
     }
 
@@ -78,15 +81,15 @@ struct EditNoteSheet: View {
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
-                autosaver.autosave(text)
+                autosave()
             }
         }
         // The tick stops while the app is suspended, so save on the way out.
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { autosaver.autosave(text) }
+            if phase != .active { autosave() }
         }
         // Swiping the sheet down closes it; keep the last edit.
-        .onDisappear { autosaver.autosave(text) }
+        .onDisappear { autosave() }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showRecordSheet) {
             RecordNoteSheet(
@@ -96,6 +99,11 @@ struct EditNoteSheet: View {
                 onDismiss: { showRecordSheet = false }
             )
         }
+    }
+
+    private func autosave() {
+        let merged = autosaver.autosave(text)
+        if merged != text { text = merged }
     }
 
     private func roundIcon(_ systemName: String) -> some View {

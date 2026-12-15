@@ -107,9 +107,12 @@ struct NotesView: View {
                 )
             }
             .sheet(item: $editingEntry, onDismiss: editorDismissed) { entry in
-                EditNoteSheet(entry: entry, noteViewModel: noteViewModel) { text in
-                    try noteService.updateEntry(entry.id, text: text)
-                }
+                EditNoteSheet(
+                    entry: entry,
+                    noteViewModel: noteViewModel,
+                    load: { noteService.shownText(of: entry.id) },
+                    onSave: { try noteService.updateEntry(entry.id, text: $0) }
+                )
             }
             .alert(
                 "Notes Unavailable",

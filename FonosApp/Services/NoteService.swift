@@ -96,6 +96,13 @@ final class NoteService {
         try persist(context)
     }
 
+    /// The text an entry shows, or nil when it is gone or cannot be read.
+    func shownText(of id: UUID) -> String? {
+        let context = modelContainer.mainContext
+        guard let entry = try? requireEntry(id, in: context) else { return nil }
+        return entry.processedText ?? entry.rawText
+    }
+
     /// Adds text to the end of what an entry shows. Returns false, changing
     /// nothing, when the entry no longer exists.
     func appendToEntry(_ id: UUID, text: String) throws -> Bool {
