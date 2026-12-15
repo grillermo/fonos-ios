@@ -47,4 +47,18 @@ struct ArticleURLNormalizerTests {
     func unparseable() {
         #expect(ArticleURLNormalizer.normalize(" http://[bad ") == "http://[bad")
     }
+
+    @Test("percent-encoding survives dropping the trailing slash")
+    func keepsPercentEncoding() {
+        #expect(ArticleURLNormalizer.normalize("https://example.com/a%2Cb/") == "https://example.com/a%2Cb")
+        #expect(ArticleURLNormalizer.normalize("https://example.com/a%2Cb/") == ArticleURLNormalizer.normalize("https://example.com/a%2Cb"))
+        #expect(ArticleURLNormalizer.normalize("https://example.com/a%2Fb/") == "https://example.com/a%2Fb")
+        #expect(ArticleURLNormalizer.normalize("https://example.com/caf%c3%a9/") == "https://example.com/caf%c3%a9")
+    }
+
+    @Test("a host with no path gets the root path")
+    func emptyPathIsRoot() {
+        #expect(ArticleURLNormalizer.normalize("https://example.com") == "https://example.com/")
+        #expect(ArticleURLNormalizer.normalize("https://example.com?id=4") == "https://example.com/?id=4")
+    }
 }
