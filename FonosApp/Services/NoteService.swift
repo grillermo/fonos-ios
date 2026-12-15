@@ -4,6 +4,7 @@ import SwiftData
 /// Errors thrown by NoteService.
 enum NoteServiceError: LocalizedError, Equatable {
     case entryNotFound
+    case invalidSourceURL
     case persistenceReadFailed(String)
     case persistenceFailed(String)
 
@@ -11,6 +12,8 @@ enum NoteServiceError: LocalizedError, Equatable {
         switch self {
         case .entryNotFound:
             "Entry not found."
+        case .invalidSourceURL:
+            "The note's link is empty."
         case .persistenceReadFailed(let message):
             "The notes could not be loaded: \(message)"
         case .persistenceFailed(let message):
@@ -101,6 +104,45 @@ final class NoteService {
         guard let entry = try fetch(descriptor, in: context).first else { return false }
         try updateEntry(id, text: NoteViewModel.appending(text, to: entry.processedText ?? entry.rawText))
         return true
+    }
+
+    /// The note for an article, found by its normalized URL, or a new one
+    /// headed by the title and URL. A blank line ends the header so the first
+    /// transcript appended to it starts a paragraph instead of joining the URL.
+    /// A found note that has no title yet takes this one; its text is never
+    /// changed here.
+    func findOrCreateEntry(sourceURL rawURL: String, title: String?) throws -> NoteEntry {
+        let trimmedURL = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let key = ArticleURLNormalizer.normalize(trimmedURL) else {
+            throw NoteServiceError.invalidSourceURL
+        }
+        let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let articleTitle: String? = trimmedTitle.isEmpty ? nil : trimmedTitle
+
+        let context = modelContainer.mainContext
+        let optionalKey: String? = key
+        var descriptor = FetchDescriptor<NoteEntry>(
+            predicate: #Predicate { $0.sourceURL == optionalKey },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = 1
+        if let existing = try fetch(descriptor, in: context).first {
+            if existing.sourceTitle == nil, let articleTitle {
+                existing.sourceTitle = articleTitle
+                try persist(context)
+            }
+            return existing
+        }
+
+        let header = articleTitle.map { "# \($0)\n\(trimmedURL)" } ?? trimmedURL
+        let entry = NoteEntry(
+            rawText: header + "\n\n",
+            sourceURL: key,
+            sourceTitle: articleTitle
+        )
+        context.insert(entry)
+        try persist(context)
+        return entry
     }
 
     /// Deletes an entry.

@@ -329,4 +329,86 @@ struct NoteINV02ServiceTests {
         }
         #expect(Set(service.allEntries().map(\.id)) == [first.id, second.id])
     }
+
+    // MARK: - Article notes (one per URL)
+
+    @Test("findOrCreateEntry creates an article note headed by its title and URL")
+    func findOrCreateCreatesHeader() throws {
+        let service = NoteService(modelContainer: try makeNoteServiceContainer())
+
+        let entry = try service.findOrCreateEntry(
+            sourceURL: " https://Example.com/post/ ",
+            title: "  An Article  "
+        )
+
+        #expect(entry.rawText == "# An Article\nhttps://Example.com/post/\n\n")
+        #expect(entry.sourceURL == "https://example.com/post")
+        #expect(entry.sourceTitle == "An Article")
+        #expect(service.allEntries().map(\.id) == [entry.id])
+    }
+
+    @Test("findOrCreateEntry without a title starts the note with the URL alone")
+    func findOrCreateWithoutTitle() throws {
+        let service = NoteService(modelContainer: try makeNoteServiceContainer())
+
+        let entry = try service.findOrCreateEntry(sourceURL: "https://example.com/a", title: "   ")
+
+        #expect(entry.rawText == "https://example.com/a\n\n")
+        #expect(entry.sourceTitle == nil)
+    }
+
+    @Test("findOrCreateEntry returns the existing note for the same normalized URL")
+    func findOrCreateReuses() throws {
+        let service = NoteService(modelContainer: try makeNoteServiceContainer())
+        let first = try service.findOrCreateEntry(sourceURL: "https://example.com/post", title: "T")
+        try service.updateEntry(first.id, text: "edited by hand")
+
+        let again = try service.findOrCreateEntry(sourceURL: "HTTPS://EXAMPLE.com/post/#top", title: "Other")
+
+        #expect(again.id == first.id)
+        #expect(again.rawText == "edited by hand")
+        #expect(again.sourceTitle == "T")
+        #expect(service.allEntries().count == 1)
+    }
+
+    @Test("findOrCreateEntry backfills a missing title without touching the text")
+    func findOrCreateBackfillsTitle() throws {
+        let service = NoteService(modelContainer: try makeNoteServiceContainer())
+        let first = try service.findOrCreateEntry(sourceURL: "https://example.com/a", title: nil)
+
+        let again = try service.findOrCreateEntry(sourceURL: "https://example.com/a", title: "Late Title")
+
+        #expect(again.id == first.id)
+        #expect(again.sourceTitle == "Late Title")
+        #expect(again.rawText == "https://example.com/a\n\n")
+    }
+
+    @Test("findOrCreateEntry ignores ordinary notes")
+    func findOrCreateIgnoresPlainNotes() throws {
+        let service = NoteService(modelContainer: try makeNoteServiceContainer())
+        let plain = try service.addEntry(rawText: "https://example.com/a")
+
+        let article = try service.findOrCreateEntry(sourceURL: "https://example.com/a", title: "A")
+
+        #expect(article.id != plain.id)
+        #expect(service.allEntries().count == 2)
+    }
+
+    @Test("findOrCreateEntry rejects an empty URL")
+    func findOrCreateRejectsEmpty() throws {
+        let service = NoteService(modelContainer: try makeNoteServiceContainer())
+        #expect(throws: NoteServiceError.invalidSourceURL) {
+            try service.findOrCreateEntry(sourceURL: "  ", title: "T")
+        }
+    }
+
+    @Test("appendToEntry puts a transcript under an article note's header")
+    func appendUnderArticleHeader() throws {
+        let service = NoteService(modelContainer: try makeNoteServiceContainer())
+        let entry = try service.findOrCreateEntry(sourceURL: "https://example.com/a", title: "A")
+
+        #expect(try service.appendToEntry(entry.id, text: "first thought"))
+
+        #expect(entry.rawText == "# A\nhttps://example.com/a\n\nfirst thought")
+    }
 }
