@@ -116,8 +116,9 @@ final class NoteService {
         guard let key = ArticleURLNormalizer.normalize(trimmedURL) else {
             throw NoteServiceError.invalidSourceURL
         }
-        let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let articleTitle: String? = trimmedTitle.isEmpty ? nil : trimmedTitle
+        // One line: a newline inside the title would break the "# Title" header.
+        let singleLineTitle = title?.split(whereSeparator: \.isWhitespace).joined(separator: " ") ?? ""
+        let articleTitle: String? = singleLineTitle.isEmpty ? nil : singleLineTitle
 
         let context = modelContainer.mainContext
         let optionalKey: String? = key

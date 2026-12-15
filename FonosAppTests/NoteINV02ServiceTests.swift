@@ -347,6 +347,19 @@ struct NoteINV02ServiceTests {
         #expect(service.allEntries().map(\.id) == [entry.id])
     }
 
+    @Test("findOrCreateEntry collapses whitespace runs so the header stays on one line")
+    func findOrCreateCollapsesTitleWhitespace() throws {
+        let service = NoteService(modelContainer: try makeNoteServiceContainer())
+
+        let entry = try service.findOrCreateEntry(
+            sourceURL: "https://example.com/a",
+            title: " First line\r\nsecond\t\t  line\n"
+        )
+
+        #expect(entry.sourceTitle == "First line second line")
+        #expect(entry.rawText == "# First line second line\nhttps://example.com/a\n\n")
+    }
+
     @Test("findOrCreateEntry without a title starts the note with the URL alone")
     func findOrCreateWithoutTitle() throws {
         let service = NoteService(modelContainer: try makeNoteServiceContainer())
