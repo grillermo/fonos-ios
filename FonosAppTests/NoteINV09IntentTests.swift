@@ -63,6 +63,52 @@ struct NoteINV09IntentTests {
         #expect(components.queryItems == nil)
     }
 
+    @Test("RecordNoteIntent puts the article URL and title in its deep link")
+    func recordNoteIntentCarriesArticle() throws {
+        let intent = RecordNoteIntent()
+        intent.articleURL = URL(string: "https://example.com/a?x=1&y=2")
+        intent.articleTitle = "  Café & Crème  "
+
+        let url = try intent.deepLinkURL()
+        let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(url.host == "note")
+        #expect(items.first(where: { $0.name == "url" })?.value == "https://example.com/a?x=1&y=2")
+        #expect(items.first(where: { $0.name == "title" })?.value == "Café & Crème")
+    }
+
+    @Test("RecordNoteIntent with a URL only sends no title")
+    func recordNoteIntentURLOnly() throws {
+        let intent = RecordNoteIntent()
+        intent.articleURL = URL(string: "https://example.com/a")
+
+        let url = try intent.deepLinkURL()
+        let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(items.map(\.name) == ["url"])
+    }
+
+    @Test("RecordNoteIntent with a title but no URL opens a plain note")
+    func recordNoteIntentTitleOnly() throws {
+        let intent = RecordNoteIntent()
+        intent.articleTitle = "Orphan title"
+
+        let url = try intent.deepLinkURL()
+        #expect(url.absoluteString == "fonos://note")
+    }
+
+    @Test("a deep link built by RecordNoteIntent routes back to the same article")
+    func recordNoteIntentRoundTrip() throws {
+        let intent = RecordNoteIntent()
+        intent.articleURL = URL(string: "https://example.com/a?q=a+b&r=%2F")
+        intent.articleTitle = "T & U"
+
+        guard case .noteRecording(let request) = try #require(DeepLinkRouter.handle(try intent.deepLinkURL())) else {
+            Issue.record("Expected note-recording route")
+            return
+        }
+        #expect(request.url == "https://example.com/a?q=a+b&r=%2F")
+        #expect(request.title == "T & U")
+    }
+
     @Test("RecordNoteIntentLaunchError cases describe themselves")
     func launchErrorsHaveDescriptions() {
         for error in [RecordNoteIntentLaunchError.invalidDeepLink, .couldNotOpenApp] {
