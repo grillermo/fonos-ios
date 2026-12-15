@@ -220,6 +220,64 @@ struct NoteINV06RecordFlowTests {
         #expect(message.contains("Test storage unavailable"))
     }
 
+    // MARK: - Recording into an article note
+
+    @Test("A recording aimed at a note is added to its end, and that note is reported")
+    func recordingAppendsToTargetNote() async throws {
+        let noteService = NoteService(modelContainer: try makeRecordFlowContainer())
+        let article = try noteService.findOrCreateEntry(sourceURL: "https://example.com/a", title: "A")
+        let sttMock = MockSTTProvider(transcript: "first thought")
+        let viewModel = NoteViewModel(noteService: noteService, sttProvider: sttMock)
+
+        await viewModel.recordAndStore(audioData: Data(repeating: 0, count: 64), appendingTo: article.id)
+        sttMock.transcript = "second thought"
+        await viewModel.recordAndStore(audioData: Data(repeating: 0, count: 64), appendingTo: article.id)
+
+        let entries = noteService.allEntries()
+        #expect(entries.count == 1)
+        #expect(entries.first?.rawText == "# A\nhttps://example.com/a\n\nfirst thought second thought")
+        #expect(viewModel.lastCreatedEntryID == article.id)
+        #expect(viewModel.recordingState == .done)
+    }
+
+    @Test("A recording aimed at a deleted note becomes a new note")
+    func recordingForDeletedNoteCreatesOne() async throws {
+        let noteService = NoteService(modelContainer: try makeRecordFlowContainer())
+        let article = try noteService.findOrCreateEntry(sourceURL: "https://example.com/a", title: "A")
+        try noteService.deleteEntry(article.id)
+        let viewModel = NoteViewModel(
+            noteService: noteService,
+            sttProvider: MockSTTProvider(transcript: "orphan thought")
+        )
+
+        await viewModel.recordAndStore(audioData: Data(repeating: 0, count: 64), appendingTo: article.id)
+
+        let entries = noteService.allEntries()
+        #expect(entries.map(\.rawText) == ["orphan thought"])
+        #expect(viewModel.lastCreatedEntryID == entries.first?.id)
+    }
+
+    @Test("Stopping a recording started for a note appends to that note")
+    func stopRecordingAppendsToTarget() async throws {
+        let noteService = NoteService(modelContainer: try makeRecordFlowContainer())
+        let article = try noteService.findOrCreateEntry(sourceURL: "https://example.com/a", title: nil)
+        let viewModel = NoteViewModel(
+            noteService: noteService,
+            sttProvider: MockSTTProvider(transcript: "spoken"),
+            audioCapture: NoteCaptureDouble()
+        )
+
+        viewModel.startRecording(appendingTo: article.id)
+        viewModel.stopRecording()
+        for _ in 0..<50 where viewModel.recordingState == .processing {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        #expect(viewModel.recordingState == .done)
+        #expect(noteService.allEntries().map(\.rawText) == ["https://example.com/a\n\nspoken"])
+        #expect(viewModel.lastCreatedEntryID == article.id)
+    }
+
     // MARK: - Workflow recipe
 
     @Test("Notes compile into the shared workflow schema without an LLM step")

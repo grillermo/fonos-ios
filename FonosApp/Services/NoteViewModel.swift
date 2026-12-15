@@ -26,7 +26,7 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
     }
     @Published var audioLevel: Float = 0
 
-    /// The note the last recording created, so the Notes tab can open it.
+    /// The note the last recording created or added to, so the Notes tab can open it.
     /// Cleared when a new recording starts.
     @Published private(set) var lastCreatedEntryID: UUID?
 
@@ -105,8 +105,9 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
     }
 
     /// With `onTranscribed`, the recording's text goes to that closure instead
-    /// of into a new note, which is how an open note takes dictated text.
-    /// `appendingTo` names that note, so a failed run can retry into it.
+    /// of being stored, which is how an open note takes dictated text.
+    /// `appendingTo` names the note the text goes into (or, with
+    /// `onTranscribed`, the note a failed run retries into).
     func startRecording(
         appendingTo entryID: UUID? = nil,
         onTranscribed: (@MainActor (String) -> Void)? = nil
@@ -238,10 +239,10 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
 
     // MARK: - Core workflow
 
-    /// Run the note workflow (transcription only), then adapt the result into
-    /// a NoteEntry. Dictate, keyboard and Notes share provider resolution,
-    /// vocabulary, correction and tracing. A failure keeps the audio so it can
-    /// be retried.
+    /// Run the note workflow (transcription only); the result is appended to
+    /// `entryID` while that note exists, otherwise stored as a new note.
+    /// Dictate, keyboard and Notes share provider resolution, vocabulary,
+    /// correction and tracing. A failure keeps the audio so it can be retried.
     func recordAndStore(
         audioData: Data,
         appendingTo entryID: UUID? = nil,
@@ -253,6 +254,8 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
             let result = try await runRecipe(audioData: audioData)
             if let onTranscribed {
                 onTranscribed(result.rawText)
+            } else if let entryID, try noteService.appendToEntry(entryID, text: result.rawText) {
+                lastCreatedEntryID = entryID
             } else {
                 let entry = try persist(result)
                 lastCreatedEntryID = entry.id
