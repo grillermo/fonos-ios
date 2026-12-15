@@ -11,6 +11,8 @@ struct NotesView: View {
     @State private var entries: [NoteEntry] = []
     @State private var pendingRecordings: [PendingRecording] = []
     @State private var isRecording = false
+    /// The article note a deep-link recording goes into; nil for a new note.
+    @State private var recordingTargetEntryID: UUID?
     @State private var editingEntry: NoteEntry?
     @State private var handledRecordingRequestID: UUID?
     @State private var routeError: String?
@@ -59,7 +61,10 @@ struct NotesView: View {
                     }
                 }
 
-                MicActionButton { isRecording = true }
+                MicActionButton {
+                    recordingTargetEntryID = nil
+                    isRecording = true
+                }
                     .padding(24)
             }
             .navigationTitle("Notes")
@@ -89,9 +94,12 @@ struct NotesView: View {
                 // A successful retry discards the item and changes a note.
                 reloadEntries()
             }
-            .sheet(isPresented: $isRecording, onDismiss: openRecordedNote) {
+            // Captured so that `body` reads the target: a sheet closure that
+            // alone reads a @State can see its old value on first presentation.
+            .sheet(isPresented: $isRecording, onDismiss: openRecordedNote) { [recordingTargetEntryID] in
                 RecordNoteSheet(
                     noteViewModel: noteViewModel,
+                    appendingTo: recordingTargetEntryID,
                     onDismiss: { isRecording = false }
                 )
             }
@@ -211,9 +219,11 @@ struct NotesView: View {
         pendingRecordings = noteViewModel.pendingStore.pending(for: .notes)
     }
 
-    /// After a recording sheet closes, opens the note it created for editing
-    /// (cursor at the end) instead of leaving the user on the list.
+    /// After a recording sheet closes, opens the note it wrote to (a new note
+    /// or the article's note) for editing, cursor at the end, instead of
+    /// leaving the user on the list.
     private func openRecordedNote() {
+        recordingTargetEntryID = nil
         reloadEntries()
         guard noteViewModel.recordingState == .done,
               let id = noteViewModel.lastCreatedEntryID,
@@ -253,8 +263,9 @@ struct NotesView: View {
         presenter.present(activityVC, animated: true)
     }
 
-    /// Starts recording a new note for a deep link, unless one is already
-    /// starting or in progress.
+    /// Starts recording for a deep link (into the article's note when the link
+    /// names a URL, else a new note) unless one is already starting or in
+    /// progress.
     private func openAndRecord(request: NoteRecordingDeepLinkRequest) {
         guard !noteViewModel.isCapturePendingOrActive else {
             routeError = "A voice note is already starting or recording. Finish it before starting another."
@@ -266,6 +277,18 @@ struct NotesView: View {
             return
         case .idle, .done, .error:
             break
+        }
+        if let url = request.url {
+            do {
+                let entry = try noteService.findOrCreateEntry(sourceURL: url, title: request.title)
+                recordingTargetEntryID = entry.id
+                reloadEntries()
+            } catch {
+                routeError = error.localizedDescription
+                return
+            }
+        } else {
+            recordingTargetEntryID = nil
         }
         isRecording = true
     }
