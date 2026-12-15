@@ -47,10 +47,17 @@ struct CoordinatedMirrorFileSystem: MirrorFileSystem {
         if let coordinationError { throw coordinationError }
         if let removeError { throw removeError }
     }
+
+    func removeDirectoryIfEmpty(_ url: URL) {
+        var coordinationError: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &coordinationError) { url in
+            plain.removeDirectoryIfEmpty(url)
+        }
+    }
 }
 
-/// Keeps iCloud Drive → Fonos in step with the notebooks, one `.md` per
-/// notebook. One-way and always on: when iCloud Drive is unavailable it logs
+/// Keeps iCloud Drive → Fonos in step with the notes: a folder per notebook,
+/// one numbered `.md` per note. One-way and always on: when iCloud Drive is unavailable it logs
 /// once and does nothing. Failures never reach the UI or note saving.
 @MainActor
 final class ICloudNotesSync {
@@ -142,11 +149,20 @@ final class ICloudNotesSync {
                 id: notebook.id,
                 baseName: NoteService.sanitizedFilename(notebook.title),
                 createdAt: notebook.createdAt,
-                markdown: noteService.exportMarkdown(
-                    notebook: notebook,
-                    entries: noteService.entriesForNotebook(notebook.id)
-                )
+                notes: noteService.entriesForNotebook(notebook.id).map { entry in
+                    NotesMirror.Note(
+                        id: entry.id,
+                        createdAt: entry.createdAt,
+                        markdown: Self.markdown(for: entry)
+                    )
+                }
             )
         }
+    }
+
+    /// The note's text as shown in the app, ending in a newline.
+    static func markdown(for entry: NoteEntry) -> String {
+        let text = entry.processedText ?? entry.rawText
+        return text.hasSuffix("\n") ? text : text + "\n"
     }
 }
