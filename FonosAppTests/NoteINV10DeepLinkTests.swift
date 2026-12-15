@@ -152,6 +152,58 @@ struct NoteINV10DeepLinkTests {
         #expect(receivedKeys.withLock { $0 } == ["request"])
     }
 
+    // MARK: - fonos://note?url=…&title=… (article notes)
+
+    @Test("fonos://note carries a percent-encoded article URL and title")
+    func deepLinkNoteCarriesArticle() throws {
+        var components = try #require(URLComponents(string: "fonos://note"))
+        components.queryItems = [
+            URLQueryItem(name: "url", value: "https://example.com/a?x=1&y=2+3#frag"),
+            URLQueryItem(name: "title", value: "Café & Crème = 100%"),
+        ]
+        let link = try #require(components.url)
+        let routed = try #require(DeepLinkRouter.handle(link))
+        guard case .noteRecording(let request) = routed else {
+            Issue.record("Expected note-recording route")
+            return
+        }
+        #expect(request.url == "https://example.com/a?x=1&y=2+3#frag")
+        #expect(request.title == "Café & Crème = 100%")
+    }
+
+    @Test("fonos://note with a URL and no title carries the URL only")
+    func deepLinkNoteURLOnly() throws {
+        let link = try #require(URL(string: "fonos://note?url=https%3A%2F%2Fexample.com%2Fa"))
+        guard case .noteRecording(let request) = try #require(DeepLinkRouter.handle(link)) else {
+            Issue.record("Expected note-recording route")
+            return
+        }
+        #expect(request.url == "https://example.com/a")
+        #expect(request.title == nil)
+    }
+
+    @Test("empty url and title values are treated as absent")
+    func deepLinkNoteEmptyValues() throws {
+        let link = try #require(URL(string: "fonos://note?url=%20&title="))
+        guard case .noteRecording(let request) = try #require(DeepLinkRouter.handle(link)) else {
+            Issue.record("Expected note-recording route")
+            return
+        }
+        #expect(request.url == nil)
+        #expect(request.title == nil)
+    }
+
+    @Test("plain fonos://note still routes a request with no article")
+    func deepLinkPlainNoteHasNoArticle() throws {
+        let link = try #require(URL(string: "fonos://note"))
+        guard case .noteRecording(let request) = try #require(DeepLinkRouter.handle(link)) else {
+            Issue.record("Expected note-recording route")
+            return
+        }
+        #expect(request.url == nil)
+        #expect(request.title == nil)
+    }
+
     @Test("cold-start note request remains pending until the root view drains it")
     func coldStartNoteRequestIsBuffered() throws {
         _ = DeepLinkRouter.takePendingRequests()

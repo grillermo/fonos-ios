@@ -38,12 +38,18 @@ struct DictationDeepLinkRequest: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A one-shot request to open Notes and present the recording sheet.
+/// A one-shot request to open Notes and present the recording sheet. With a
+/// `url`, the recording goes into that article's note (created on first use,
+/// headed by `title`).
 struct NoteRecordingDeepLinkRequest: Identifiable, Equatable, Sendable {
     let id: UUID
+    let url: String?
+    let title: String?
 
-    init(id: UUID = UUID()) {
+    init(id: UUID = UUID(), url: String? = nil, title: String? = nil) {
         self.id = id
+        self.url = url
+        self.title = title
     }
 }
 
@@ -122,7 +128,12 @@ enum DeepLinkRouter {
         case "note":
             // Links from earlier builds may carry a `notebook` query item; it
             // is ignored, since every note goes to the one list.
-            let request = NoteRecordingDeepLinkRequest()
+            let articleURL = components?.queryItems?.first(where: { $0.name == "url" })?.value
+            let articleTitle = components?.queryItems?.first(where: { $0.name == "title" })?.value
+            let request = NoteRecordingDeepLinkRequest(
+                url: nonEmpty(articleURL),
+                title: nonEmpty(articleTitle)
+            )
             let routed = Request.noteRecording(request)
             buffer(routed)
             NotificationCenter.default.post(
