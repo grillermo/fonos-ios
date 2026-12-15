@@ -1,6 +1,6 @@
 import Foundation
 
-/// Curated locale list shown in NotebookSettingsView language pickers.
+/// Curated locale list shown in language pickers.
 /// Keeping this short avoids the 700-locale full list and matches the languages
 /// users actually need.
 struct SupportedLocale: Identifiable, Hashable {

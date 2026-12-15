@@ -6,7 +6,6 @@ struct PendingRecordingsView: View {
     @ObservedObject var dictationViewModel: DictationViewModel
     @ObservedObject var noteViewModel: NoteViewModel
     @ObservedObject var autoRetrier: PendingRecordingAutoRetrier
-    let noteService: NoteService
 
     @State private var recordings: [PendingRecording] = []
     @State private var retryError: String?
@@ -85,17 +84,15 @@ struct PendingRecordingsView: View {
 
     static func title(
         for recording: PendingRecording,
-        recipeName: String?,
-        notebookName: String?
+        recipeName: String?
     ) -> String {
         switch recording.surface {
         case .dictate:
             return recipeName ?? String(localized: "Dictation")
         case .note:
-            let kind = recording.noteEntryID == nil
+            return recording.noteEntryID == nil
                 ? String(localized: "Voice note")
                 : String(localized: "Addition")
-            return notebookName.map { "\(kind) · \($0)" } ?? kind
         }
     }
 
@@ -104,8 +101,7 @@ struct PendingRecordingsView: View {
             for: recording,
             recipeName: recording.workflowID.flatMap {
                 dictationViewModel.config.workflowCatalog.workflow(id: $0)?.name
-            },
-            notebookName: recording.notebookID.flatMap { noteService.notebook(id: $0)?.title }
+            }
         )
     }
 

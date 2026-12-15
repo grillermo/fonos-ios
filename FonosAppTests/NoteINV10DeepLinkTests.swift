@@ -1,5 +1,6 @@
-// NoteINV10: Deep link fonos://note and fonos://note?notebook=<id> are handled by FonosApp,
-// posting the correct notification so the Notes tab and optional notebook are opened.
+// NoteINV10: Deep link fonos://note is handled by FonosApp, posting the correct
+// notification so the Notes tab opens and starts recording a new note. A
+// `notebook` query item from earlier builds is ignored.
 //
 // Verifier: auto
 // Level: unit (notification, buffering, and destination contracts)
@@ -97,82 +98,68 @@ struct NoteINV10DeepLinkTests {
         }
     }
 
-    @Test("handleDeepLink with fonos://note posts notification with no notebookId userInfo")
-    func deepLinkNoteNoNotebookId() async throws {
-        let receivedNotebookID = OSAllocatedUnfairLock<String?>(initialState: nil)
-        await confirmation("Expected .fonosOpenNotes notification to be posted") { confirm in
+    @Test("handleDeepLink with fonos://note posts only the routed request in userInfo")
+    func deepLinkNoteUserInfoCarriesRequest() async throws {
+        let received = OSAllocatedUnfairLock<(keys: Set<String>, requestID: UUID?)>(
+            initialState: ([], nil)
+        )
+        let routed = await confirmation("Expected .fonosOpenNotes notification to be posted") { confirm in
             let token = NotificationCenter.default.addObserver(
                 forName: .fonosOpenNotes,
                 object: nil,
                 queue: .main
             ) { notification in
-                let notebookID = notification.userInfo?["notebookId"] as? String
-                receivedNotebookID.withLock { $0 = notebookID }
+                let keys = Set((notification.userInfo ?? [:]).keys.compactMap { $0 as? String })
+                let requestID = (notification.userInfo?["request"] as? NoteRecordingDeepLinkRequest)?.id
+                received.withLock { $0 = (keys, requestID) }
                 confirm()
             }
             defer { NotificationCenter.default.removeObserver(token) }
 
             let url = URL(string: "fonos://note")!
-            DeepLinkRouter.handle(url)
+            return DeepLinkRouter.handle(url)
         }
 
-        // No notebookId query parameter → userInfo should not contain one
-        #expect(receivedNotebookID.withLock { $0 } == nil)
+        #expect(received.withLock { $0.keys } == ["request"])
+        #expect(received.withLock { $0.requestID } == routed?.id)
     }
 
-    // MARK: - fonos://note?notebook=<id>
+    // MARK: - fonos://note?notebook=<id> from earlier builds
 
-    @Test("handleDeepLink with fonos://note?notebook=<uuid> posts notification with correct notebookId")
-    func deepLinkNoteWithNotebookId() async throws {
-        let targetId = UUID()
-        let receivedNotebookID = OSAllocatedUnfairLock<UUID?>(initialState: nil)
-        await confirmation("Expected .fonosOpenNotes notification to be posted") { confirm in
+    @Test("handleDeepLink ignores a notebook query item and still routes a note recording")
+    func deepLinkNoteIgnoresNotebookQueryItem() async throws {
+        let receivedKeys = OSAllocatedUnfairLock<Set<String>>(initialState: [])
+        let routed = await confirmation("Expected .fonosOpenNotes notification to be posted") { confirm in
             let token = NotificationCenter.default.addObserver(
                 forName: .fonosOpenNotes,
                 object: nil,
                 queue: .main
             ) { notification in
-                let notebookID = (notification.userInfo?["notebookId"] as? String)
-                    .flatMap(UUID.init(uuidString:))
-                receivedNotebookID.withLock { $0 = notebookID }
+                let keys = Set((notification.userInfo ?? [:]).keys.compactMap { $0 as? String })
+                receivedKeys.withLock { $0 = keys }
                 confirm()
             }
             defer { NotificationCenter.default.removeObserver(token) }
 
-            let url = URL(string: "fonos://note?notebook=\(targetId.uuidString)")!
-            DeepLinkRouter.handle(url)
+            let url = URL(string: "fonos://note?notebook=\(UUID().uuidString)")!
+            return DeepLinkRouter.handle(url)
         }
 
-        #expect(receivedNotebookID.withLock { $0 } == targetId)
-    }
-
-    @Test("handleDeepLink preserves a malformed notebook id for visible route validation")
-    func deepLinkNoteWithMalformedUUID() throws {
-        let url = try #require(URL(string: "fonos://note?notebook=not-a-valid-uuid"))
-        let routed = try #require(DeepLinkRouter.handle(url))
-        guard case .noteRecording(let request) = routed else {
+        guard case .noteRecording = routed else {
             Issue.record("Expected note-recording route")
             return
         }
-        #expect(request.notebookID == "not-a-valid-uuid")
+        #expect(receivedKeys.withLock { $0 } == ["request"])
     }
 
     @Test("cold-start note request remains pending until the root view drains it")
     func coldStartNoteRequestIsBuffered() throws {
         _ = DeepLinkRouter.takePendingRequests()
-        let targetID = UUID()
-        let routed = DeepLinkRouter.Request.noteRecording(
-            NoteRecordingDeepLinkRequest(notebookID: targetID.uuidString)
-        )
+        let routed = DeepLinkRouter.Request.noteRecording(NoteRecordingDeepLinkRequest())
         DeepLinkRouter.buffer(routed)
 
         let pending = DeepLinkRouter.takePendingRequests()
         #expect(pending == [routed])
-        guard case .noteRecording(let request) = routed else {
-            Issue.record("Expected a note recording request")
-            return
-        }
-        #expect(request.notebookID == targetID.uuidString)
     }
 
     @Test("acknowledging a live request prevents cold-start replay")

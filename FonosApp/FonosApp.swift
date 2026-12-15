@@ -18,7 +18,7 @@ struct FonosApp: App {
         BackgroundRecordingService.shared.register()
         do {
             try Self.ensureSharedApplicationSupportDirectory()
-            let schema = Schema([DictationSession.self, NoteContainer.self, NoteEntry.self])
+            let schema = Schema([DictationSession.self, NoteEntry.self])
 #if DEBUG
             let configuration = ModelConfiguration(
                 isStoredInMemoryOnly: ScreenshotDemoData.isEnabled,

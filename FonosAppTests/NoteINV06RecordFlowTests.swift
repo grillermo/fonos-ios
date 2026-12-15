@@ -1,8 +1,9 @@
 // NoteINV06: Record flow pipeline — AudioCaptureService → shared VoiceWorkflowEngine
-// → NoteService.addEntry() — produces a NoteEntry with correct text and containerId.
+// → NoteService.addEntry() — produces a NoteEntry with the transcript as its text.
+// Notes have no AI step: the recipe is microphone → STT → return to caller.
 //
 // Verifier: auto
-// Level: unit (mocked STT/LLM providers with an in-memory NoteService)
+// Level: unit (mocked STT provider with an in-memory NoteService)
 // Run: xcodebuild test -scheme FonosApp -only-testing:FonosAppTests/NoteINV06RecordFlowTests
 
 import Testing
@@ -37,28 +38,6 @@ private final class MockSTTProvider: STTProvider, @unchecked Sendable {
     func transcribe(audioData: Data, language: String?) async throws -> String {
         if shouldThrow { throw STTError.transcriptionFailed }
         return transcript
-    }
-}
-
-// MARK: - Mock LLM provider
-
-/// Immediately returns a canned processed string without hitting a network.
-private final class MockLLMProvider: VoiceWorkflowLLMProvider, @unchecked Sendable {
-    var processedText: String
-    var callCount: Int = 0
-    var shouldThrow: Bool
-    var lastConfiguration: LLMRequestConfiguration?
-
-    init(processedText: String = "polished mock text", shouldThrow: Bool = false) {
-        self.processedText = processedText
-        self.shouldThrow = shouldThrow
-    }
-
-    func process(text: String, configuration: LLMRequestConfiguration) async throws -> String {
-        callCount += 1
-        lastConfiguration = configuration
-        if shouldThrow { throw LLMError.requestFailed }
-        return processedText
     }
 }
 
@@ -106,7 +85,7 @@ private enum NoteSaveFailure: LocalizedError {
 
 @MainActor
 private func makeRecordFlowContainer() throws -> ModelContainer {
-    let schema = Schema([NoteContainer.self, NoteEntry.self])
+    let schema = Schema([NoteEntry.self])
     let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     return try ModelContainer(for: schema, configurations: [config])
 }
@@ -116,22 +95,20 @@ private func makeRecordFlowContainer() throws -> ModelContainer {
 @MainActor
 struct NoteINV06RecordFlowTests {
 
-    // MARK: - Happy path: raw mode
+    // MARK: - Happy path
 
     @Test("Return stops a note recording and transcribes the audio so far")
     func routerStopsNoteRecording() async throws {
         let modelContainer = try makeRecordFlowContainer()
         let noteService = NoteService(modelContainer: modelContainer)
-        let notebook = try noteService.createNotebook(title: "Test Notebook")
         let capture = NoteCaptureDouble()
         let viewModel = NoteViewModel(
             noteService: noteService,
             sttProvider: MockSTTProvider(transcript: "stopped by return"),
-            llmProvider: nil,
             audioCapture: capture
         )
 
-        viewModel.startRecording(to: notebook.id)
+        viewModel.startRecording()
         #expect(RecordingStopRouter.shared.isRegistered(viewModel))
 
         RecordingStopRouter.shared.stop(viewModel)
@@ -141,110 +118,64 @@ struct NoteINV06RecordFlowTests {
         #expect(viewModel.recordingState == .processing)
     }
 
-    @Test("Record flow with raw mode creates NoteEntry with STT transcript as rawText")
+    @Test("Record flow creates a raw NoteEntry with the STT transcript as rawText")
     func recordFlowRawMode() async throws {
         let modelContainer = try makeRecordFlowContainer()
         let noteService = NoteService(modelContainer: modelContainer)
-        let notebook = try noteService.createNotebook(title: "Test Notebook")
 
         let sttMock = MockSTTProvider(transcript: "hello world from mic")
         let viewModel = NoteViewModel(
             noteService: noteService,
-            sttProvider: sttMock,
-            llmProvider: nil // raw mode — no LLM
+            sttProvider: sttMock
         )
 
         // Simulate the full record → transcribe → store pipeline
-        await viewModel.recordAndStore(
-            to: notebook.id,
-            audioData: Data(repeating: 0, count: 64)
-        )
+        await viewModel.recordAndStore(audioData: Data(repeating: 0, count: 64))
 
-        let entries = noteService.entriesForNotebook(notebook.id)
+        let entries = noteService.allEntries()
         #expect(entries.count == 1)
         #expect(entries.first?.rawText == "hello world from mic")
-        #expect(entries.first?.containerId == notebook.id)
         #expect(entries.first?.mode == "raw")
-        // Raw mode: processedText should be nil or equal to rawText
-        let processedText = entries.first?.processedText
-        #expect(processedText == nil || processedText == "hello world from mic")
+        // Notes never run an LLM, so there is no processed text.
+        #expect(entries.first?.processedText == nil)
+        #expect(entries.first?.language == nil)
+        #expect(viewModel.recordingState == .done)
+        #expect(viewModel.lastCreatedEntryID == entries.first?.id)
     }
 
-    // MARK: - Happy path: light_polish mode
-
-    @Test("Record flow with non-empty systemPrompt stores both raw and processed text")
-    func recordFlowLightPolishMode() async throws {
+    @Test("Each recording becomes its own note, newest first")
+    func eachRecordingIsANewNote() async throws {
         let modelContainer = try makeRecordFlowContainer()
         let noteService = NoteService(modelContainer: modelContainer)
-        let notebook = try noteService.createNotebook(title: "Polish Notebook")
-        try noteService.updateNotebookConfigV2(notebook.id, systemPrompt: "Polish.")
+        let sttMock = MockSTTProvider(transcript: "first")
+        let viewModel = NoteViewModel(noteService: noteService, sttProvider: sttMock)
 
-        let sttMock = MockSTTProvider(transcript: "um yeah so i think we need to ship")
-        let llmMock = MockLLMProvider(processedText: "We need to ship.")
-        let viewModel = NoteViewModel(
-            noteService: noteService,
-            sttProvider: sttMock,
-            llmProvider: llmMock
-        )
+        await viewModel.recordAndStore(audioData: Data(repeating: 0, count: 64))
+        sttMock.transcript = "second"
+        await viewModel.recordAndStore(audioData: Data(repeating: 0, count: 64))
 
-        await viewModel.recordAndStore(
-            to: notebook.id,
-            audioData: Data(repeating: 0, count: 64)
-        )
-
-        let entries = noteService.entriesForNotebook(notebook.id)
-        #expect(entries.count == 1)
-        #expect(entries.first?.rawText == "um yeah so i think we need to ship")
-        #expect(entries.first?.processedText == "We need to ship.")
-        #expect(entries.first?.mode == "llm")
+        #expect(noteService.allEntries().map(\.rawText) == ["second", "first"])
     }
 
-    // MARK: - LLM is called exactly once per recording
-
-    @Test("Record flow calls LLM provider exactly once when systemPrompt is non-empty")
-    func llmCalledOnce() async throws {
-        let modelContainer = try makeRecordFlowContainer()
-        let noteService = NoteService(modelContainer: modelContainer)
-        let notebook = try noteService.createNotebook(title: "Call Count Test")
-        try noteService.updateNotebookConfigV2(notebook.id, systemPrompt: "Summarize.")
-
-        let sttMock = MockSTTProvider(transcript: "test input")
-        let llmMock = MockLLMProvider(processedText: "test output")
-        let viewModel = NoteViewModel(
-            noteService: noteService,
-            sttProvider: sttMock,
-            llmProvider: llmMock
-        )
-
-        await viewModel.recordAndStore(
-            to: notebook.id,
-            audioData: Data(repeating: 0, count: 64)
-        )
-
-        #expect(llmMock.callCount == 1)
-    }
-
-    @Test("Five-minute capture limit automatically completes the notebook workflow")
+    @Test("Five-minute capture limit automatically completes the note workflow")
     func captureLimitAutomaticallyStoresNote() async throws {
         let modelContainer = try makeRecordFlowContainer()
         let noteService = NoteService(modelContainer: modelContainer)
-        let notebook = try noteService.createNotebook(title: "Bounded capture")
         let capture = NoteCaptureDouble()
         let viewModel = NoteViewModel(
             noteService: noteService,
             sttProvider: MockSTTProvider(transcript: "bounded transcript"),
-            llmProvider: nil,
             audioCapture: capture
         )
 
-        viewModel.startRecording(to: notebook.id)
+        viewModel.startRecording()
         capture.reachMaximumDuration(with: Data([1, 2, 3]))
-        for _ in 0..<20 where noteService.entriesForNotebook(notebook.id).isEmpty {
+        for _ in 0..<20 where noteService.allEntries().isEmpty {
             await Task.yield()
         }
 
         #expect(viewModel.recordingState == .done)
-        #expect(noteService.entriesForNotebook(notebook.id).first?.rawText == "bounded transcript")
+        #expect(noteService.allEntries().first?.rawText == "bounded transcript")
     }
 
     // MARK: - STT failure: no entry created
@@ -253,46 +184,34 @@ struct NoteINV06RecordFlowTests {
     func recordFlowSTTFailure() async throws {
         let modelContainer = try makeRecordFlowContainer()
         let noteService = NoteService(modelContainer: modelContainer)
-        let notebook = try noteService.createNotebook(title: "STT Failure Notebook")
 
         let sttMock = MockSTTProvider(shouldThrow: true)
         let viewModel = NoteViewModel(
             noteService: noteService,
-            sttProvider: sttMock,
-            llmProvider: nil
+            sttProvider: sttMock
         )
 
-        await viewModel.recordAndStore(
-            to: notebook.id,
-            audioData: Data(repeating: 0, count: 64)
-        )
+        await viewModel.recordAndStore(audioData: Data(repeating: 0, count: 64))
 
-        let entries = noteService.entriesForNotebook(notebook.id)
         // No entry should be created when STT fails
-        #expect(entries.isEmpty)
+        #expect(noteService.allEntries().isEmpty)
     }
 
     @Test("Record flow reports a SwiftData save failure instead of showing Saved")
     func recordFlowSaveFailureIsVisible() async throws {
         let modelContainer = try makeRecordFlowContainer()
-        let setupService = NoteService(modelContainer: modelContainer)
-        let notebook = try setupService.createNotebook(title: "Save Failure")
         let noteService = NoteService(
             modelContainer: modelContainer,
             saveContext: { _ in throw NoteSaveFailure.diskUnavailable }
         )
         let viewModel = NoteViewModel(
             noteService: noteService,
-            sttProvider: MockSTTProvider(transcript: "must not become a ghost note"),
-            llmProvider: nil
+            sttProvider: MockSTTProvider(transcript: "must not become a ghost note")
         )
 
-        await viewModel.recordAndStore(
-            to: notebook.id,
-            audioData: Data(repeating: 0, count: 64)
-        )
+        await viewModel.recordAndStore(audioData: Data(repeating: 0, count: 64))
 
-        #expect(noteService.entriesForNotebook(notebook.id).isEmpty)
+        #expect(noteService.allEntries().isEmpty)
         guard case .error(let message) = viewModel.recordingState else {
             Issue.record("Expected a visible storage error")
             return
@@ -301,153 +220,21 @@ struct NoteINV06RecordFlowTests {
         #expect(message.contains("Test storage unavailable"))
     }
 
-    // MARK: - LLM failure: falls back to raw transcript
+    // MARK: - Workflow recipe
 
-    @Test("Record flow falls back to raw transcript when LLM throws")
-    func recordFlowLLMFallback() async throws {
-        let modelContainer = try makeRecordFlowContainer()
-        let noteService = NoteService(modelContainer: modelContainer)
-        let notebook = try noteService.createNotebook(title: "LLM Fallback Notebook")
-        try noteService.updateNotebookConfigV2(notebook.id, systemPrompt: "Polish.")
-
-        let sttMock = MockSTTProvider(transcript: "raw fallback text")
-        let llmMock = MockLLMProvider(shouldThrow: true)
-        let viewModel = NoteViewModel(
-            noteService: noteService,
-            sttProvider: sttMock,
-            llmProvider: llmMock
-        )
-
-        await viewModel.recordAndStore(
-            to: notebook.id,
-            audioData: Data(repeating: 0, count: 64)
-        )
-
-        let entries = noteService.entriesForNotebook(notebook.id)
-        // Entry must still be created using raw transcript as fallback
-        #expect(entries.count == 1)
-        #expect(entries.first?.rawText == "raw fallback text")
-    }
-
-    // MARK: - v2 pipeline coverage
-
-    @Test("Notebook settings compile into the shared workflow schema")
-    func notebookCompilesToWorkflow() async throws {
-        let modelContainer = try makeRecordFlowContainer()
-        let service = NoteService(modelContainer: modelContainer)
-        let notebook = try service.createNotebook(title: "Flow notebook")
-        try service.updateNotebookConfigV2(
-            notebook.id,
-            systemPrompt: "Summarize clearly.",
-            sttLanguage: .some("zh-CN"),
-            outputLanguage: .some("en-US"),
-            sttModelOverride: .some("stt-profile"),
-            llmModelOverride: .some("llm-profile")
-        )
-
-        let recipe = NotebookPipeline.workflowRecipe(for: notebook)
-        #expect(recipe.definition.processors.count == 2)
-        #expect(recipe.definition.outputs.count == 1)
+    @Test("Notes compile into the shared workflow schema without an LLM step")
+    func noteRecipeHasNoLLM() {
+        let recipe = NotePipeline.workflowRecipe()
+        #expect(NotePipeline.workflowID == "note")
+        #expect(recipe.definition.id == NotePipeline.workflowID)
         #expect(recipe.catalog.widget(id: recipe.definition.source)?.typeTag == "microphone")
-        let stt = recipe.catalog.widget(id: recipe.definition.processors[0])
-        #expect(stt?.props["model_profile"]?.stringValue == "stt-profile")
-        #expect(stt?.props["language"]?.stringValue == "zh-CN")
-        let llm = recipe.catalog.widget(id: recipe.definition.processors[1])
-        #expect(llm?.props["model_profile"]?.stringValue == "llm-profile")
-        #expect(llm?.props["system"]?.stringValue?.contains("Always respond in en-US.") == true)
-        #expect(llm?.props["failure_policy"]?.stringValue == "use_input")
-    }
-
-    @Test("Raw notebook compiles without an LLM processor")
-    func rawNotebookCompilesWithoutLLM() async throws {
-        let modelContainer = try makeRecordFlowContainer()
-        let service = NoteService(modelContainer: modelContainer)
-        let notebook = try service.createNotebook(title: "Raw notebook")
-
-        let recipe = NotebookPipeline.workflowRecipe(for: notebook)
-        #expect(recipe.hasLLM == false)
         #expect(recipe.definition.processors.count == 1)
-        #expect(recipe.catalog.widget(id: recipe.definition.processors[0])?.typeTag == "stt")
-    }
-
-    /// Captures the language hint passed to STT so tests can assert it propagates.
-    private final class CapturingSTT: STTProvider, @unchecked Sendable {
-        var lastLanguage: String?
-        var stub: String = "raw transcript"
-        func transcribe(audioData: Data, language: String?) async throws -> String {
-            lastLanguage = language
-            return stub
-        }
-    }
-
-    @Test("recordAndStore forwards notebook.sttLanguage to STT")
-    func sttLanguageForwarded() async throws {
-        let mc = try makeRecordFlowContainer()
-        let service = NoteService(modelContainer: mc)
-        let nb = try service.createNotebook(title: "ZH")
-        try service.updateNotebookConfigV2(nb.id, sttLanguage: .some("zh-CN"))
-
-        let stt = CapturingSTT()
-        let vm = NoteViewModel(noteService: service, sttProvider: stt, llmProvider: nil)
-        await vm.recordAndStore(to: nb.id, audioData: Data())
-
-        #expect(stt.lastLanguage == "zh-CN")
-    }
-
-    @Test("recordAndStore skips LLM when systemPrompt is empty (Raw notebook)")
-    func emptyPromptSkipsLLM() async throws {
-        let mc = try makeRecordFlowContainer()
-        let service = NoteService(modelContainer: mc)
-        let nb = try service.createNotebook(title: "Raw")
-        // systemPrompt defaults to ""
-
-        let llm = MockLLMProvider(processedText: "should not be called")
-        let vm = NoteViewModel(noteService: service, sttProvider: CapturingSTT(), llmProvider: llm)
-        await vm.recordAndStore(to: nb.id, audioData: Data())
-
-        #expect(llm.callCount == 0)
-    }
-
-    @Test("recordAndStore invokes LLM when systemPrompt is non-empty")
-    func nonEmptyPromptInvokesLLM() async throws {
-        let mc = try makeRecordFlowContainer()
-        let service = NoteService(modelContainer: mc)
-        let nb = try service.createNotebook(title: "Polish")
-        try service.updateNotebookConfigV2(nb.id, systemPrompt: "Polish.")
-
-        let llm = MockLLMProvider(processedText: "polished")
-        let vm = NoteViewModel(noteService: service, sttProvider: CapturingSTT(), llmProvider: llm)
-        await vm.recordAndStore(to: nb.id, audioData: Data())
-
-        #expect(llm.callCount == 1)
-    }
-
-    // MARK: - containerId propagation
-
-    @Test("NoteEntry.containerId matches the notebook the recording was made into")
-    func containerIdPropagated() async throws {
-        let modelContainer = try makeRecordFlowContainer()
-        let noteService = NoteService(modelContainer: modelContainer)
-        let notebookA = try noteService.createNotebook(title: "Notebook A")
-        let notebookB = try noteService.createNotebook(title: "Notebook B")
-
-        let sttMock = MockSTTProvider(transcript: "belongs to A")
-        let viewModel = NoteViewModel(
-            noteService: noteService,
-            sttProvider: sttMock,
-            llmProvider: nil
-        )
-
-        await viewModel.recordAndStore(
-            to: notebookA.id,
-            audioData: Data(repeating: 0, count: 64)
-        )
-
-        let aEntries = noteService.entriesForNotebook(notebookA.id)
-        let bEntries = noteService.entriesForNotebook(notebookB.id)
-
-        #expect(aEntries.count == 1)
-        #expect(aEntries.first?.containerId == notebookA.id)
-        #expect(bEntries.isEmpty)
+        let stt = recipe.catalog.widget(id: recipe.definition.processors[0])
+        #expect(stt?.typeTag == "stt")
+        #expect(stt?.props["model_profile"]?.stringValue == "")
+        #expect(stt?.props["language"]?.stringValue == "auto")
+        #expect(recipe.definition.outputs.count == 1)
+        let output = recipe.catalog.widget(id: recipe.definition.outputs[0])
+        #expect(output?.typeTag == "return_to_caller")
     }
 }

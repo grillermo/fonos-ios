@@ -1,9 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// The Notes tab: one list of every note, newest first. Notebooks still exist
-/// as storage (each carries its own pipeline settings and Siri target), but
-/// the tab no longer shows them; new notes go to the Quick Note notebook.
+/// The Notes tab: one list of every note, newest first.
 struct NotesView: View {
 
     @StateObject private var noteViewModel: NoteViewModel
@@ -11,11 +9,8 @@ struct NotesView: View {
     private let recordingRequest: NoteRecordingDeepLinkRequest?
 
     @State private var entries: [NoteEntry] = []
-    @State private var notebooksByID: [UUID: NoteContainer] = [:]
     @State private var pendingRecordings: [PendingRecording] = []
-    /// The notebook the mic records into: Quick Note, or a deep link's target.
-    @State private var recordingNotebook: NoteContainer?
-    @State private var settingsNotebook: NoteContainer?
+    @State private var isRecording = false
     @State private var editingEntry: NoteEntry?
     @State private var handledRecordingRequestID: UUID?
     @State private var routeError: String?
@@ -28,7 +23,7 @@ struct NotesView: View {
     init() {
         // Use an in-memory container for preview/default initialisation.
         // In production, ContentView passes a real container.
-        let schema = Schema([NoteContainer.self, NoteEntry.self])
+        let schema = Schema([NoteEntry.self])
         let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let container = (try? ModelContainer(for: schema, configurations: [config]))
             ?? { fatalError("Cannot create default ModelContainer") }()
@@ -64,7 +59,7 @@ struct NotesView: View {
                     }
                 }
 
-                MicActionButton { startRecording(into: nil) }
+                MicActionButton { isRecording = true }
                     .padding(24)
             }
             .navigationTitle("Notes")
@@ -88,36 +83,20 @@ struct NotesView: View {
                             .foregroundColor(Color(hex: "#fafaf9").opacity(0.7))
                     }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        do {
-                            settingsNotebook = try noteService.quickNoteNotebook()
-                        } catch {
-                            routeError = error.localizedDescription
-                        }
-                    } label: {
-                        Image(systemName: "gear")
-                            .foregroundColor(Color(hex: "#fafaf9").opacity(0.7))
-                    }
-                }
-            }
-            .navigationDestination(item: $settingsNotebook) { notebook in
-                NotebookSettingsView(notebook: notebook, noteService: noteService)
             }
             .onAppear { reloadEntries() }
             .onReceive(NotificationCenter.default.publisher(for: .pendingRecordingsChanged)) { _ in
                 // A successful retry discards the item and changes a note.
                 reloadEntries()
             }
-            .sheet(item: $recordingNotebook, onDismiss: openRecordedNote) { notebook in
+            .sheet(isPresented: $isRecording, onDismiss: openRecordedNote) {
                 RecordNoteSheet(
-                    notebook: notebook,
                     noteViewModel: noteViewModel,
-                    onDismiss: { recordingNotebook = nil }
+                    onDismiss: { isRecording = false }
                 )
             }
             .sheet(item: $editingEntry, onDismiss: reloadEntries) { entry in
-                EditNoteSheet(entry: entry, notebook: notebook(for: entry), noteViewModel: noteViewModel) { text in
+                EditNoteSheet(entry: entry, noteViewModel: noteViewModel) { text in
                     try noteService.updateEntry(entry.id, text: text)
                 }
             }
@@ -204,11 +183,8 @@ struct NotesView: View {
                 Button {
                     editingEntry = entry
                 } label: {
-                    EntryRow(
-                        entry: entry,
-                        showRawInline: notebooksByID[entry.containerId]?.showRawInline ?? true
-                    )
-                    .contentShape(Rectangle())
+                    EntryRow(entry: entry)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .listRowBackground(Color(hex: "#1a1917"))
@@ -232,10 +208,6 @@ struct NotesView: View {
 
     private func reloadEntries() {
         entries = noteService.allEntries()
-        notebooksByID = Dictionary(
-            noteService.allNotebooks().map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
         pendingRecordings = noteViewModel.pendingStore.pending(for: .notes)
     }
 
@@ -247,28 +219,6 @@ struct NotesView: View {
               let id = noteViewModel.lastCreatedEntryID,
               let entry = entries.first(where: { $0.id == id }) else { return }
         editingEntry = entry
-    }
-
-    /// The notebook an entry was recorded into, whose settings an edit's
-    /// dictated additions use. Falls back to Quick Note for orphaned entries.
-    private func notebook(for entry: NoteEntry) -> NoteContainer {
-        if let notebook = notebooksByID[entry.containerId] ?? noteService.notebook(id: entry.containerId) {
-            return notebook
-        }
-        return (try? noteService.quickNoteNotebook()) ?? NoteContainer(title: "Notes")
-    }
-
-    /// Opens the recorder on `notebook`, or on Quick Note when nil.
-    private func startRecording(into notebook: NoteContainer?) {
-        if let notebook {
-            recordingNotebook = notebook
-            return
-        }
-        do {
-            recordingNotebook = try noteService.quickNoteNotebook()
-        } catch {
-            routeError = error.localizedDescription
-        }
     }
 
     private func retry(_ id: UUID) {
@@ -287,13 +237,9 @@ struct NotesView: View {
     /// Exports every note (chronological order) and presents the share sheet.
     private func shareExport(format: NoteExportFormat) {
         let chronological = Array(noteService.allEntries().reversed())
-        // Unsaved stand-in, only so the export carries the "Notes" title.
-        let allNotes = NoteContainer(title: String(localized: "Notes"), containerType: "all_notes")
-        guard let url = try? noteService.exportFileURL(
-            notebook: allNotes,
-            entries: chronological,
-            format: format
-        ) else { return }
+        guard let url = try? noteService.exportFileURL(entries: chronological, format: format) else {
+            return
+        }
 
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let rootVC = windowScene.windows.first?.rootViewController else {
@@ -307,9 +253,8 @@ struct NotesView: View {
         presenter.present(activityVC, animated: true)
     }
 
-    /// Resolves a deep link's notebook before recording. An invalid explicit
-    /// target (e.g. a Siri shortcut set up for an old notebook) is reported
-    /// instead of silently recording elsewhere; an omitted one means Quick Note.
+    /// Starts recording a new note for a deep link, unless one is already
+    /// starting or in progress.
     private func openAndRecord(request: NoteRecordingDeepLinkRequest) {
         guard !noteViewModel.isCapturePendingOrActive else {
             routeError = "A voice note is already starting or recording. Finish it before starting another."
@@ -322,17 +267,7 @@ struct NotesView: View {
         case .idle, .done, .error:
             break
         }
-
-        if let value = request.notebookID {
-            guard let id = UUID(uuidString: value),
-                  let requested = noteService.notebook(id: id) else {
-                routeError = "The requested notebook could not be found. No recording was started."
-                return
-            }
-            startRecording(into: requested)
-        } else {
-            startRecording(into: nil)
-        }
+        isRecording = true
     }
 }
 
@@ -340,7 +275,6 @@ struct NotesView: View {
 
 private struct EntryRow: View {
     let entry: NoteEntry
-    let showRawInline: Bool
 
     private var hasDistinctRaw: Bool {
         guard let processed = entry.processedText else { return false }
@@ -349,13 +283,9 @@ private struct EntryRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(entry.createdAt, style: .time)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(Color(hex: "#fafaf9").opacity(0.4))
-                Spacer()
-                modeBadge
-            }
+            Text(entry.createdAt, style: .time)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(Color(hex: "#fafaf9").opacity(0.4))
 
             Text(entry.processedText ?? entry.rawText)
                 .font(.system(size: 15))
@@ -363,7 +293,9 @@ private struct EntryRow: View {
                 .lineLimit(4)
                 .multilineTextAlignment(.leading)
 
-            if showRawInline && hasDistinctRaw {
+            // Notes from earlier builds may carry AI-processed text; show what
+            // the transcription heard beneath it.
+            if hasDistinctRaw {
                 Text(entry.rawText)
                     .font(.system(size: 12))
                     .foregroundColor(Color(hex: "#fafaf9").opacity(0.35))
@@ -385,15 +317,6 @@ private struct EntryRow: View {
                 Label("Copy text", systemImage: "doc.on.doc.fill")
             }
         }
-    }
-
-    private var modeBadge: some View {
-        Text(entry.mode)
-            .font(.system(size: 9, weight: .semibold, design: .monospaced))
-            .foregroundColor(Color(hex: "#fbbf24").opacity(0.8))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(Color(hex: "#fbbf24").opacity(0.1)))
     }
 }
 

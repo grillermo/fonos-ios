@@ -38,14 +38,12 @@ struct DictationDeepLinkRequest: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A one-shot request to open a notebook and present its recording sheet.
+/// A one-shot request to open Notes and present the recording sheet.
 struct NoteRecordingDeepLinkRequest: Identifiable, Equatable, Sendable {
     let id: UUID
-    let notebookID: String?
 
-    init(id: UUID = UUID(), notebookID: String?) {
+    init(id: UUID = UUID()) {
         self.id = id
-        self.notebookID = notebookID
     }
 }
 
@@ -122,16 +120,15 @@ enum DeepLinkRouter {
             return routed
 
         case "note":
-            let notebookId = components?.queryItems?.first(where: { $0.name == "notebook" })?.value
-            let request = NoteRecordingDeepLinkRequest(notebookID: nonEmpty(notebookId))
+            // Links from earlier builds may carry a `notebook` query item; it
+            // is ignored, since every note goes to the one list.
+            let request = NoteRecordingDeepLinkRequest()
             let routed = Request.noteRecording(request)
             buffer(routed)
-            var userInfo: [AnyHashable: Any] = ["request": request]
-            if let notebookID = request.notebookID { userInfo["notebookId"] = notebookID }
             NotificationCenter.default.post(
                 name: .fonosOpenNotes,
                 object: nil,
-                userInfo: userInfo
+                userInfo: ["request": request]
             )
             return routed
 

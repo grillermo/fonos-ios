@@ -9,7 +9,6 @@ final class NoteEntry {
     var sourceType: String
     var rawText: String
     var processedText: String?
-    var containerId: UUID
     var mode: String
     var durationMs: Double?
     var language: String?
@@ -20,7 +19,6 @@ final class NoteEntry {
         sourceType: String = "note",
         rawText: String = "",
         processedText: String? = nil,
-        containerId: UUID = UUID(),
         mode: String = "raw",
         durationMs: Double? = nil,
         language: String? = nil
@@ -30,7 +28,6 @@ final class NoteEntry {
         self.sourceType = sourceType
         self.rawText = rawText
         self.processedText = processedText
-        self.containerId = containerId
         self.mode = mode
         self.durationMs = durationMs
         self.language = language

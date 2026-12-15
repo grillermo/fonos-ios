@@ -24,7 +24,7 @@ enum PendingRecordingFailure: Equatable, Sendable {
             switch pending {
             case .notFound: return .gone
             case .alreadyRetrying, .dictationBusy: return .busy
-            case .recipeUnavailable, .notebookUnavailable: return .permanent
+            case .recipeUnavailable: return .permanent
             }
         }
         if let stt = error as? STTError {

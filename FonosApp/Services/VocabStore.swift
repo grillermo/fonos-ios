@@ -4,7 +4,7 @@ import Foundation
 /// vocab support can't break AppConfig's Codable backward compatibility, and
 /// because books are standalone entities referenced by id (mirrors desktop).
 ///
-/// Mount keys: `global`, `mode:<modeID>`, `notebook:<uuid>`. The effective
+/// Mount keys: `global`, `mode:<modeID>`. The effective
 /// set for a dictation/note is global ∪ scope, order-preserving, deduplicated
 /// (see VocabApplier.effectiveBooks).
 final class VocabStore: @unchecked Sendable {
@@ -15,7 +15,6 @@ final class VocabStore: @unchecked Sendable {
     static let correctionsBookID = "corrections"
 
     static func modeMountKey(_ modeID: String) -> String { "mode:\(modeID)" }
-    static func notebookMountKey(_ id: UUID) -> String { "notebook:\(id.uuidString)" }
 
     // MARK: - Storage
 
@@ -78,7 +77,7 @@ final class VocabStore: @unchecked Sendable {
     ///
     /// Global ids are restored verbatim to mirror fonos-core. iOS-only scoped
     /// mounts are retained when their books still exist and pruned otherwise,
-    /// preventing stale mode/notebook references without erasing valid local
+    /// preventing stale mode references without erasing valid local
     /// scope choices.
     func replace(books: [VocabBook], globalMountIDs: [String]) {
         var replacement = state
@@ -151,12 +150,6 @@ final class VocabStore: @unchecked Sendable {
         return Context(books: books, terms: VocabApplier.collectTerms(books))
     }
 
-    /// Vocab context for a voice note in the given notebook.
-    func context(notebookID: UUID?) -> Context {
-        let books = effectiveBooks(notebookID: notebookID)
-        return Context(books: books, terms: VocabApplier.collectTerms(books))
-    }
-
     // MARK: - Effective resolution
 
     /// Books for a dictation: global mounts plus the mode's mounts.
@@ -165,15 +158,6 @@ final class VocabStore: @unchecked Sendable {
             books: state.books,
             globalIDs: mountedIDs(forKey: Self.globalMountKey),
             modeIDs: modeID.map { mountedIDs(forKey: Self.modeMountKey($0)) } ?? []
-        )
-    }
-
-    /// Books for a voice note: global mounts plus the notebook's mounts.
-    func effectiveBooks(notebookID: UUID?) -> [VocabBook] {
-        VocabApplier.effectiveBooks(
-            books: state.books,
-            globalIDs: mountedIDs(forKey: Self.globalMountKey),
-            modeIDs: notebookID.map { mountedIDs(forKey: Self.notebookMountKey($0)) } ?? []
         )
     }
 

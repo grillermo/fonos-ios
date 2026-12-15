@@ -47,7 +47,7 @@ struct VocabRule: Codable, Equatable, Hashable, Sendable {
 // MARK: - VocabBook
 
 /// A named vocabulary: domain terms plus correction rules.
-/// Standalone entity referenced by id from mounts (global / mode / notebook).
+/// Standalone entity referenced by id from mounts (global / mode).
 struct VocabBook: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// Stable identifier referenced from config / modes.
     var id: String

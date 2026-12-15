@@ -37,7 +37,7 @@ final class FonosAppUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No dictation history yet."].waitForExistence(timeout: 3))
 
         tapTab("Notes", in: app)
-        XCTAssertTrue(app.staticTexts["New Notebook"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Notes"].waitForExistence(timeout: 3))
 
         tapTab("Settings", in: app)
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 3))
@@ -144,7 +144,7 @@ final class FonosAppUITests: XCTestCase {
         capture("02-history", app: app, outputDir: outputDir)
 
         tapTab("Notes", in: app)
-        XCTAssertTrue(app.staticTexts["Launch Notes"].waitForExistence(timeout: 3))
+        XCTAssertTrue(seededNote(in: app).waitForExistence(timeout: 3), "Expected the seeded notes")
         capture("03-notes", app: app, outputDir: outputDir)
 
         tapTab("Settings", in: app)
@@ -160,16 +160,7 @@ final class FonosAppUITests: XCTestCase {
     func testTappingNoteAppendsToIt() throws {
         let app = launchApp(screenshotMode: true)
         tapTab("Notes", in: app)
-
-        let notebook = app.staticTexts["Ideas"]
-        XCTAssertTrue(notebook.waitForExistence(timeout: 5), "Expected the seeded notebook")
-        notebook.tap()
-
-        let note = app.buttons.containing(
-            NSPredicate(format: "label CONTAINS %@", "quick mode switch")
-        ).firstMatch
-        XCTAssertTrue(note.waitForExistence(timeout: 5), "Expected the seeded note")
-        note.tap()
+        openSeededNote(in: app)
 
         let editor = app.textViews.firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 5), "Expected the note editor")
@@ -177,7 +168,8 @@ final class FonosAppUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Expected editor focus")
 
         editor.typeText(" Appended words")
-        app.navigationBars["Edit Note"].buttons["Done"].tap()
+        // The editor autosaves and has no Done button; swiping it closed keeps the edit.
+        app.navigationBars["Edit Note"].swipeDown(velocity: .fast)
 
         let updated = app.buttons.containing(
             NSPredicate(format: "label CONTAINS %@", "Appended words")
@@ -189,19 +181,10 @@ final class FonosAppUITests: XCTestCase {
     func testOpenNoteOffersTheMicrophone() throws {
         let app = launchApp(screenshotMode: true)
         tapTab("Notes", in: app)
-
-        let notebook = app.staticTexts["Ideas"]
-        XCTAssertTrue(notebook.waitForExistence(timeout: 5), "Expected the seeded notebook")
-        notebook.tap()
-
-        let note = app.buttons.containing(
-            NSPredicate(format: "label CONTAINS %@", "quick mode switch")
-        ).firstMatch
-        XCTAssertTrue(note.waitForExistence(timeout: 5), "Expected the seeded note")
-        note.tap()
+        openSeededNote(in: app)
 
         XCTAssertTrue(app.navigationBars["Edit Note"].waitForExistence(timeout: 5))
-        // The notebook's own microphone stays in the tree behind the sheet.
+        // The Notes list's own microphone stays in the tree behind the sheet.
         let mics = app.buttons.matching(identifier: "noteRecordButton")
         XCTAssertTrue(mics.firstMatch.waitForExistence(timeout: 5), "Expected the microphone in the open note")
         let mic = try XCTUnwrap(
@@ -211,8 +194,8 @@ final class FonosAppUITests: XCTestCase {
         mic.tap()
 
         XCTAssertTrue(
-            app.staticTexts["Recording to"].waitForExistence(timeout: 5),
-            "Expected the record sheet over the open note"
+            app.staticTexts["Add to Note"].waitForExistence(timeout: 5),
+            "Expected the record sheet to add to the open note"
         )
     }
 
@@ -252,32 +235,23 @@ final class FonosAppUITests: XCTestCase {
     }
 
     @MainActor
-    func testNoteLinkRecordsOverAnOpenNotebook() throws {
+    func testNoteLinkRecordsOverTheNotesList() throws {
         let app = launchApp(screenshotMode: true)
         tapTab("Notes", in: app)
-        let notebook = app.staticTexts["Ideas"]
-        XCTAssertTrue(notebook.waitForExistence(timeout: 5), "Expected the seeded notebook")
-        notebook.tap()
+        XCTAssertTrue(seededNote(in: app).waitForExistence(timeout: 5), "Expected the seeded notes")
         XCTAssertTrue(app.buttons["noteRecordButton"].waitForExistence(timeout: 5))
         XCUIDevice.shared.press(.home)
 
         openNoteLink(in: app)
 
-        assertRecordSheetOpens(in: app, "over a notebook opened by hand")
+        assertRecordSheetOpens(in: app, "over the Notes list")
     }
 
     @MainActor
     func testNoteLinkRecordsOverAnOpenNoteEditor() throws {
         let app = launchApp(screenshotMode: true)
         tapTab("Notes", in: app)
-        let notebook = app.staticTexts["Ideas"]
-        XCTAssertTrue(notebook.waitForExistence(timeout: 5), "Expected the seeded notebook")
-        notebook.tap()
-        let note = app.buttons.containing(
-            NSPredicate(format: "label CONTAINS %@", "quick mode switch")
-        ).firstMatch
-        XCTAssertTrue(note.waitForExistence(timeout: 5), "Expected the seeded note")
-        note.tap()
+        openSeededNote(in: app)
         XCTAssertTrue(app.navigationBars["Edit Note"].waitForExistence(timeout: 5))
         XCUIDevice.shared.press(.home)
 
@@ -301,23 +275,19 @@ final class FonosAppUITests: XCTestCase {
     }
 
     @MainActor
-    func testNoteLinkDoesNotReplayWhenLeavingTheNotebook() throws {
+    func testNoteLinkDoesNotReplayAfterDismissingTheSheet() throws {
         let app = launchApp(screenshotMode: true)
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
         openNoteLink(in: app)
         assertRecordSheetOpens(in: app, "on the first run")
         dismissRecordSheet(in: app)
 
-        let back = app.navigationBars.buttons.firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 5))
-        back.tap()
-
-        XCTAssertTrue(app.staticTexts["New Notebook"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Notes"].waitForExistence(timeout: 5))
         XCTAssertFalse(
-            app.staticTexts["Recording to"].waitForExistence(timeout: 2),
-            "Going back must not start another recording"
+            app.staticTexts["New Note"].waitForExistence(timeout: 2),
+            "Dismissing the sheet must not start another recording"
         )
-        XCTAssertTrue(app.staticTexts["New Notebook"].isHittable, "Expected to stay on the notebook grid")
+        XCTAssertTrue(seededNote(in: app).isHittable, "Expected to stay on the Notes list")
     }
 
     @MainActor
@@ -328,13 +298,12 @@ final class FonosAppUITests: XCTestCase {
         assertRecordSheetOpens(in: app, "on the first run")
         dismissRecordSheet(in: app)
 
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["New Notebook"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Notes"].waitForExistence(timeout: 5))
         tapTab("Settings", in: app)
         tapTab("Notes", in: app)
 
         XCTAssertFalse(
-            app.staticTexts["Recording to"].waitForExistence(timeout: 2),
+            app.staticTexts["New Note"].waitForExistence(timeout: 2),
             "Returning to the Notes tab must not start another recording"
         )
     }
@@ -364,32 +333,23 @@ final class FonosAppUITests: XCTestCase {
     }
 
     @MainActor
-    func testRecordNoteShortcutOverAnOpenNotebook() throws {
+    func testRecordNoteShortcutOverTheNotesList() throws {
         let app = launchApp(screenshotMode: true)
         tapTab("Notes", in: app)
-        let notebook = app.staticTexts["Ideas"]
-        XCTAssertTrue(notebook.waitForExistence(timeout: 5), "Expected the seeded notebook")
-        notebook.tap()
+        XCTAssertTrue(seededNote(in: app).waitForExistence(timeout: 5), "Expected the seeded notes")
         XCTAssertTrue(app.buttons["noteRecordButton"].waitForExistence(timeout: 5))
 
         runRecordNoteShortcut()
 
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        assertRecordSheetOpens(in: app, "over a notebook opened by hand")
+        assertRecordSheetOpens(in: app, "over the Notes list")
     }
 
     @MainActor
     func testRecordNoteShortcutOverAnOpenNoteEditor() throws {
         let app = launchApp(screenshotMode: true)
         tapTab("Notes", in: app)
-        let notebook = app.staticTexts["Ideas"]
-        XCTAssertTrue(notebook.waitForExistence(timeout: 5), "Expected the seeded notebook")
-        notebook.tap()
-        let note = app.buttons.containing(
-            NSPredicate(format: "label CONTAINS %@", "quick mode switch")
-        ).firstMatch
-        XCTAssertTrue(note.waitForExistence(timeout: 5), "Expected the seeded note")
-        note.tap()
+        openSeededNote(in: app)
         XCTAssertTrue(app.navigationBars["Edit Note"].waitForExistence(timeout: 5))
 
         runRecordNoteShortcut()
@@ -436,9 +396,25 @@ final class FonosAppUITests: XCTestCase {
     @MainActor
     private func assertRecordSheetOpens(in app: XCUIApplication, _ situation: String) {
         XCTAssertTrue(
-            app.staticTexts["Recording to"].waitForExistence(timeout: 5),
+            app.staticTexts["New Note"].waitForExistence(timeout: 5),
             "Expected the record sheet \(situation)"
         )
+    }
+
+    /// The seeded screenshot-mode note without processed text, as a row of
+    /// the flat Notes list.
+    @MainActor
+    private func seededNote(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.containing(
+            NSPredicate(format: "label CONTAINS %@", "quick mode switch")
+        ).firstMatch
+    }
+
+    @MainActor
+    private func openSeededNote(in app: XCUIApplication) {
+        let note = seededNote(in: app)
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "Expected the seeded note")
+        note.tap()
     }
 
     /// The simulator has no microphone, so capture ends on the error state.

@@ -56,8 +56,8 @@ struct CoordinatedMirrorFileSystem: MirrorFileSystem {
     }
 }
 
-/// Keeps iCloud Drive → Fonos in step with the notes: a folder per notebook,
-/// one numbered `.md` per note. One-way and always on: when iCloud Drive is unavailable it logs
+/// Keeps iCloud Drive → Fonos in step with the notes: one numbered `.md` per
+/// note, all in one folder. One-way and always on: when iCloud Drive is unavailable it logs
 /// once and does nothing. Failures never reach the UI or note saving.
 @MainActor
 final class ICloudNotesSync {
@@ -121,9 +121,9 @@ final class ICloudNotesSync {
             }
             return
         }
-        let notebooks = snapshot()
+        let notes = snapshot()
         let result = await Task.detached(priority: .utility) {
-            NotesMirror(root: root, fileSystem: CoordinatedMirrorFileSystem()).sync(notebooks)
+            NotesMirror(root: root, fileSystem: CoordinatedMirrorFileSystem()).sync(notes)
         }.value
         syncLog.info("""
             Notes mirrored: \(result.written) written, \(result.deleted) deleted, \
@@ -143,19 +143,12 @@ final class ICloudNotesSync {
         return url
     }
 
-    private func snapshot() -> [NotesMirror.Notebook] {
-        noteService.allNotebooks().map { notebook in
-            NotesMirror.Notebook(
-                id: notebook.id,
-                baseName: NoteService.sanitizedFilename(notebook.title),
-                createdAt: notebook.createdAt,
-                notes: noteService.entriesForNotebook(notebook.id).map { entry in
-                    NotesMirror.Note(
-                        id: entry.id,
-                        createdAt: entry.createdAt,
-                        markdown: Self.markdown(for: entry)
-                    )
-                }
+    private func snapshot() -> [NotesMirror.Note] {
+        noteService.allEntries().map { entry in
+            NotesMirror.Note(
+                id: entry.id,
+                createdAt: entry.createdAt,
+                markdown: Self.markdown(for: entry)
             )
         }
     }

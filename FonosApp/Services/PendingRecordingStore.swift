@@ -75,7 +75,6 @@ final class PendingRecordingStore: @unchecked Sendable {
         wav: Data,
         surface: PendingRecording.Surface,
         workflowID: String? = nil,
-        notebookID: UUID? = nil,
         noteEntryID: UUID? = nil,
         error: String,
         autoRetryStopped: Bool = false,
@@ -85,7 +84,6 @@ final class PendingRecordingStore: @unchecked Sendable {
             id: UUID(),
             surface: surface,
             workflowID: workflowID,
-            notebookID: notebookID,
             createdAt: now,
             lastError: error,
             attempts: 0,
@@ -151,8 +149,6 @@ final class PendingRecordingStore: @unchecked Sendable {
                 recording.surface == .dictate
             case .notes:
                 recording.surface == .note
-            case .notebook(let id):
-                recording.surface == .note && recording.notebookID == id
             }
         }
     }

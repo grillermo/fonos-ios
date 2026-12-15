@@ -14,7 +14,7 @@ import Foundation
 
 @MainActor
 private func makeNoAudioContainer() throws -> ModelContainer {
-    let schema = Schema([NoteContainer.self, NoteEntry.self])
+    let schema = Schema([NoteEntry.self])
     let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     return try ModelContainer(for: schema, configurations: [config])
 }
@@ -49,7 +49,6 @@ struct NoteINV11NoAudioTests {
             sourceType: "note",
             rawText: "check for audio property",
             processedText: nil,
-            containerId: UUID(),
             mode: "raw",
             durationMs: nil,
             language: nil
@@ -75,7 +74,6 @@ struct NoteINV11NoAudioTests {
             sourceType: "note",
             rawText: "check for audioURL property",
             processedText: nil,
-            containerId: UUID(),
             mode: "raw",
             durationMs: nil,
             language: nil
@@ -96,7 +94,6 @@ struct NoteINV11NoAudioTests {
             sourceType: "note",
             rawText: "check for file path",
             processedText: nil,
-            containerId: UUID(),
             mode: "raw",
             durationMs: nil,
             language: nil
@@ -113,26 +110,21 @@ struct NoteINV11NoAudioTests {
     func recordFlowDiscardsAudio() async throws {
         let modelContainer = try makeNoAudioContainer()
         let noteService = NoteService(modelContainer: modelContainer)
-        let notebook = try noteService.createNotebook(title: "No Audio Test Notebook")
 
         let sttMock = NoAudioMockSTT()
         let viewModel = NoteViewModel(
             noteService: noteService,
-            sttProvider: sttMock,
-            llmProvider: nil
+            sttProvider: sttMock
         )
 
         let originalAudioData = Data(repeating: 0xFF, count: 128)
-        await viewModel.recordAndStore(
-            to: notebook.id,
-            audioData: originalAudioData
-        )
+        await viewModel.recordAndStore(audioData: originalAudioData)
 
         // STT was called (audio was passed through for transcription)
         #expect(sttMock.transcribedAudioData != nil)
 
         // The resulting NoteEntry must not hold any reference to the audio
-        let entries = noteService.entriesForNotebook(notebook.id)
+        let entries = noteService.allEntries()
         #expect(entries.count == 1)
         if let entry = entries.first {
             let mirror = Mirror(reflecting: entry)
@@ -153,7 +145,6 @@ struct NoteINV11NoAudioTests {
             sourceType: "note",
             rawText: "text only entry",
             processedText: nil,
-            containerId: UUID(),
             mode: "raw",
             durationMs: nil,
             language: nil

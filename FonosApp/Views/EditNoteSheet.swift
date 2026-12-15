@@ -5,7 +5,6 @@ import SwiftUI
 /// is saved every second and when the sheet is swiped closed, so there is no
 /// Done or Cancel; closing the app loses at most the last second.
 struct EditNoteSheet: View {
-    let notebook: NoteContainer
     @ObservedObject var noteViewModel: NoteViewModel
     let onSave: (String) throws -> Void
 
@@ -22,12 +21,10 @@ struct EditNoteSheet: View {
 
     init(
         entry: NoteEntry,
-        notebook: NoteContainer,
         noteViewModel: NoteViewModel,
         onSave: @escaping (String) throws -> Void
     ) {
         let shownText = entry.processedText ?? entry.rawText
-        self.notebook = notebook
         self.noteViewModel = noteViewModel
         self.onSave = onSave
         self.entryID = entry.id
@@ -93,7 +90,6 @@ struct EditNoteSheet: View {
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showRecordSheet) {
             RecordNoteSheet(
-                notebook: notebook,
                 noteViewModel: noteViewModel,
                 appendingTo: entryID,
                 onTranscribed: { text = NoteViewModel.appending($0, to: text) },

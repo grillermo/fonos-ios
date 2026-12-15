@@ -446,7 +446,7 @@ final class AppleSTT: STTProvider, @unchecked Sendable {
 
     /// Transcribes audio data, setting `lastUsedLocale` from the `language` parameter
     /// AND switching the underlying SFSpeechRecognizer to that locale so non-system
-    /// languages (e.g. notebook configured for zh-CN on an en-US device) are
+    /// languages (e.g. a recipe configured for zh-CN on an en-US device) are
     /// actually recognized — not just recorded as "intended".
     func transcribe(buffer audioData: Data, language: String?, vocabulary: [String] = []) async throws -> String {
         guard !AudioCaptureService.isM4A(audioData) else { throw STTError.m4aUnsupported }
@@ -456,7 +456,7 @@ final class AppleSTT: STTProvider, @unchecked Sendable {
         lastUsedLocale = targetLocale
         // The previous bug: this line was missing. lastUsedLocale was being set
         // for test introspection but the actual recognizer kept its init-time
-        // locale (.current), so per-notebook language overrides had no effect.
+        // locale (.current), so per-recipe language overrides had no effect.
         recognizer.updateLocale(targetLocale)
 
         let cancellationRelay = SpeechRecognitionCancellationRelay()

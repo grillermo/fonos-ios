@@ -49,29 +49,24 @@ struct PlainMirrorFileSystem: MirrorFileSystem {
     }
 }
 
-/// One-way mirror of notes into a folder: a subfolder per notebook holding one
-/// Markdown file per note, numbered in the order the notes were created
-/// (`Work/001.md`, `Work/002.md`, …).
+/// One-way mirror of notes into a folder: one Markdown file per note,
+/// numbered in the order the notes were created (`001.md`, `002.md`, …).
 ///
 /// The phone is the source of truth. A note keeps its number for as long as it
 /// exists; new notes take the next number. Files whose bytes already match are
-/// left alone. Files for deleted notes, and for notebooks that were renamed or
-/// deleted, are removed, but only files this mirror wrote, as recorded in a
-/// hidden manifest (note id → relative path). Anything else in the folder is
-/// never touched.
+/// left alone. Files for deleted notes are removed, but only files this mirror
+/// wrote, as recorded in a hidden manifest (note id → relative path). Anything
+/// else in the folder is never touched.
+///
+/// Builds before notes became one list wrote a subfolder per notebook
+/// (`Work/001.md`). Those manifest paths still let a note keep its number when
+/// it moves to the root; the old files are then removed, and so is each old
+/// subfolder once it is empty.
 struct NotesMirror: Sendable {
     struct Note: Sendable, Equatable {
         let id: UUID
         let createdAt: Date
         let markdown: String
-    }
-
-    struct Notebook: Sendable, Equatable {
-        let id: UUID
-        /// Filesystem-safe title (`NoteService.sanitizedFilename`), used as the folder name.
-        let baseName: String
-        let createdAt: Date
-        let notes: [Note]
     }
 
     /// Counts of note files.
@@ -93,31 +88,6 @@ struct NotesMirror: Sendable {
         self.fileSystem = fileSystem
     }
 
-    /// Assigns each notebook a folder name, oldest first, so a later notebook
-    /// with the same (case-insensitive) title gets `<name> (2)` and keeps it.
-    static func assignFolderNames(_ notebooks: [Notebook]) -> [UUID: String] {
-        let ordered = notebooks.sorted {
-            ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString)
-        }
-        var taken = Set<String>()
-        var names: [UUID: String] = [:]
-        for notebook in ordered {
-            // A leading dot would hide the folder in Files.
-            var base = String(notebook.baseName.drop { $0 == "." })
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if base.isEmpty { base = "Notebook" }
-            var name = base
-            var suffix = 2
-            while taken.contains(name.lowercased()) {
-                name = "\(base) (\(suffix))"
-                suffix += 1
-            }
-            taken.insert(name.lowercased())
-            names[notebook.id] = name
-        }
-        return names
-    }
-
     /// `001.md`, `002.md`, … (more digits past 999).
     static func noteFilename(_ number: Int) -> String {
         String(format: "%03d.md", number)
@@ -133,12 +103,12 @@ struct NotesMirror: Sendable {
     }
 
     @discardableResult
-    func sync(_ notebooks: [Notebook]) -> Result {
+    func sync(_ notes: [Note]) -> Result {
         var result = Result()
         // A manifest that exists but can't be read is a transient failure; going
         // on with an empty one would orphan every file this mirror owns.
         if fileSystem.exists(manifestURL), fileSystem.contents(of: manifestURL) == nil {
-            result.failed = notebooks.reduce(0) { $0 + $1.notes.count }
+            result.failed = notes.count
             return result
         }
         let previous = readManifest()
@@ -153,58 +123,53 @@ struct NotesMirror: Sendable {
             return fileSystem.contents(of: fileURL) == Data(note.markdown.utf8)
         }
 
-        let folders = Self.assignFolderNames(notebooks)
+        let ordered = notes.sorted {
+            ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString)
+        }
         var paths: [UUID: String] = [:]
-        for notebook in notebooks {
-            guard let folder = folders[notebook.id] else { continue }
-            let ordered = notebook.notes.sorted {
-                ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString)
-            }
-            var used = Set<Int>()
-            // Notes keep the number they had, even when the folder was renamed.
-            for note in ordered {
-                guard let old = previous[note.id.uuidString],
-                      let number = Self.noteNumber((old as NSString).lastPathComponent),
-                      !used.contains(number)
-                else { continue }
-                let path = "\(folder)/\(Self.noteFilename(number))"
-                guard isAvailable(path, for: note) else { continue }
-                used.insert(number)
-                paths[note.id] = path
-            }
-            var next = (used.max() ?? 0) + 1
-            for note in ordered where paths[note.id] == nil {
-                var path = "\(folder)/\(Self.noteFilename(next))"
-                while !isAvailable(path, for: note) {
-                    next += 1
-                    path = "\(folder)/\(Self.noteFilename(next))"
-                }
-                paths[note.id] = path
+        var used = Set<Int>()
+        // Notes keep the number they had, including one from an old subfolder,
+        // as long as no older note already took it.
+        for note in ordered {
+            guard let old = previous[note.id.uuidString],
+                  let number = Self.noteNumber((old as NSString).lastPathComponent),
+                  !used.contains(number)
+            else { continue }
+            let path = Self.noteFilename(number)
+            guard isAvailable(path, for: note) else { continue }
+            used.insert(number)
+            paths[note.id] = path
+        }
+        var next = (used.max() ?? 0) + 1
+        for note in ordered where paths[note.id] == nil {
+            var path = Self.noteFilename(next)
+            while !isAvailable(path, for: note) {
                 next += 1
+                path = Self.noteFilename(next)
             }
+            paths[note.id] = path
+            next += 1
         }
 
         var manifest: [String: String] = [:]
-        for notebook in notebooks {
-            for note in notebook.notes {
-                guard let path = paths[note.id] else { continue }
-                let key = note.id.uuidString
-                let fileURL = self.url(for: path)
-                let data = Data(note.markdown.utf8)
-                if fileSystem.contents(of: fileURL) == data {
-                    result.unchanged += 1
-                    manifest[key] = path
-                    continue
-                }
-                do {
-                    try fileSystem.write(data, to: fileURL)
-                    result.written += 1
-                    manifest[key] = path
-                } catch {
-                    result.failed += 1
-                    // Keep owning the old file so it is neither orphaned nor deleted.
-                    if let old = previous[key] { manifest[key] = old }
-                }
+        for note in notes {
+            guard let path = paths[note.id] else { continue }
+            let key = note.id.uuidString
+            let fileURL = self.url(for: path)
+            let data = Data(note.markdown.utf8)
+            if fileSystem.contents(of: fileURL) == data {
+                result.unchanged += 1
+                manifest[key] = path
+                continue
+            }
+            do {
+                try fileSystem.write(data, to: fileURL)
+                result.written += 1
+                manifest[key] = path
+            } catch {
+                result.failed += 1
+                // Keep owning the old file so it is neither orphaned nor deleted.
+                if let old = previous[key] { manifest[key] = old }
             }
         }
 
@@ -232,7 +197,8 @@ struct NotesMirror: Sendable {
     }
 
     /// A manifest may be corrupt or edited by hand; only plain `.md` files
-    /// directly inside the root or one folder below it are ever deleted.
+    /// directly inside the root, or one folder below it (where earlier builds
+    /// wrote them), are ever deleted.
     static func isSafePath(_ path: String) -> Bool {
         let components = path.split(separator: "/", omittingEmptySubsequences: false)
         guard (1...2).contains(components.count),

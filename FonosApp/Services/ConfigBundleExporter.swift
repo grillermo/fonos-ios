@@ -14,8 +14,7 @@ enum ConfigBundleExporter {
 
     /// Build a bundle from the current config. Includes every registered model
     /// profile (+ default assignments), the dictation defaults, and all vocab
-    /// books with their global mounts. Notebook-scoped vocab mounts are omitted
-    /// (notebook UUIDs are device-local).
+    /// books with their global mounts.
     static func bundleJSON(config: AppConfig,
                            vocabStore: VocabStore,
                            name: String,

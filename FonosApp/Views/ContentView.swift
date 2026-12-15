@@ -154,7 +154,7 @@ struct ContentView: View {
     init() {
         do {
             let container = try ModelContainer(
-                for: NoteContainer.self, NoteEntry.self, DictationSession.self,
+                for: NoteEntry.self, DictationSession.self,
                 configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
             )
             self.init(modelContainer: container)
@@ -212,8 +212,7 @@ struct ContentView: View {
             PendingRecordingsView(
                 dictationViewModel: dictationViewModel,
                 noteViewModel: noteViewModel,
-                autoRetrier: autoRetrier,
-                noteService: noteService
+                autoRetrier: autoRetrier
             )
                 .tabItem {
                     Label("Pending", systemImage: "waveform.badge.exclamationmark")
@@ -297,9 +296,7 @@ struct ContentView: View {
         // cannot be lost between the TabView and the Notes NavigationStack.
         .onReceive(NotificationCenter.default.publisher(for: .fonosOpenNotes)) { notification in
             let request = (notification.userInfo?["request"] as? NoteRecordingDeepLinkRequest)
-                ?? NoteRecordingDeepLinkRequest(
-                    notebookID: notification.userInfo?["notebookId"] as? String
-                )
+                ?? NoteRecordingDeepLinkRequest()
             handleNoteDeepLink(request)
             DeepLinkRouter.acknowledge(request.id)
         }
@@ -448,7 +445,7 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .modelContainer(for: [DictationSession.self, NoteContainer.self, NoteEntry.self], inMemory: true)
+        .modelContainer(for: [DictationSession.self, NoteEntry.self], inMemory: true)
 }
 
 #if DEBUG
@@ -537,33 +534,9 @@ enum ScreenshotDemoData {
 
     @MainActor
     private static func seedNotesIfNeeded(in context: ModelContext) {
-        let existing = (try? context.fetch(FetchDescriptor<NoteContainer>())) ?? []
+        let existing = (try? context.fetch(FetchDescriptor<NoteEntry>())) ?? []
         guard existing.isEmpty else { return }
         let now = Date()
-        let notebooks = [
-            NoteContainer(
-                title: "Launch Notes",
-                processingMode: "polish",
-                createdAt: now.addingTimeInterval(-5 * 24 * 60 * 60),
-                updatedAt: now.addingTimeInterval(-12 * 60),
-                systemPrompt: "Turn voice notes into concise launch-ready action items."
-            ),
-            NoteContainer(
-                title: "Meeting Recaps",
-                processingMode: "summarize",
-                createdAt: now.addingTimeInterval(-8 * 24 * 60 * 60),
-                updatedAt: now.addingTimeInterval(-54 * 60),
-                systemPrompt: "Summarize decisions, owners, and next steps."
-            ),
-            NoteContainer(
-                title: "Ideas",
-                processingMode: "raw",
-                createdAt: now.addingTimeInterval(-14 * 24 * 60 * 60),
-                updatedAt: now.addingTimeInterval(-2 * 60 * 60),
-                systemPrompt: ""
-            )
-        ]
-        notebooks.forEach(context.insert)
 
         let entries = [
             NoteEntry(
@@ -571,7 +544,6 @@ enum ScreenshotDemoData {
                 rawText: "Need final screenshots, privacy labels, review notes, and one clean TestFlight build before submission.",
                 processedText: "Release prep: finalize screenshots, complete privacy labels, "
                     + "confirm review notes, and upload one clean TestFlight build.",
-                containerId: notebooks[0].id,
                 mode: "polish",
                 durationMs: 9200,
                 language: "en-US"
@@ -581,7 +553,6 @@ enum ScreenshotDemoData {
                 rawText: "The main question is whether keyboard dictation should require the app to stay open during review.",
                 processedText: "Decision: explain in review notes that the keyboard extension "
                     + "communicates with the main app for dictation.",
-                containerId: notebooks[1].id,
                 mode: "summarize",
                 durationMs: 12800,
                 language: "en-US"
@@ -590,7 +561,6 @@ enum ScreenshotDemoData {
                 createdAt: now.addingTimeInterval(-2 * 60 * 60),
                 rawText: "Maybe add a quick mode switch on the keyboard after 1.0 so translation and polish are easier to reach.",
                 processedText: nil,
-                containerId: notebooks[2].id,
                 mode: "raw",
                 durationMs: 7400,
                 language: "en-US"

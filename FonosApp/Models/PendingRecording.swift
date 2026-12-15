@@ -9,19 +9,16 @@ struct PendingRecording: Codable, Identifiable, Equatable, Sendable {
         case note
     }
 
-    /// Which list shows an item: History shows Dictate recordings, a
-    /// notebook shows the notes recorded into it, and Notes shows them all.
+    /// Which list shows an item: History shows Dictate recordings, Notes
+    /// shows note recordings.
     enum Scope: Equatable, Sendable {
         case history
-        /// Every note recording, whatever notebook it was recorded into.
         case notes
-        case notebook(UUID)
     }
 
     let id: UUID
     let surface: Surface
     let workflowID: String?
-    let notebookID: UUID?
     let createdAt: Date
     var lastError: String
     var attempts: Int
@@ -40,7 +37,6 @@ enum PendingRecordingError: LocalizedError, Equatable {
     case alreadyRetrying
     case dictationBusy
     case recipeUnavailable
-    case notebookUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -52,8 +48,6 @@ enum PendingRecordingError: LocalizedError, Equatable {
             "Finish the current dictation first."
         case .recipeUnavailable:
             "The recipe this recording used no longer exists. Discard it or record again."
-        case .notebookUnavailable:
-            "The notebook this recording belonged to no longer exists. Discard it or record again."
         }
     }
 }

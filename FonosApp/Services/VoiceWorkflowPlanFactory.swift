@@ -253,7 +253,7 @@ struct VoiceWorkflowPlanFactory {
     private let llmProviderOverride: (any VoiceWorkflowLLMProvider)?
     private let llmOverrideName: String?
     /// Optional surface-owned vocabulary snapshot. Dictate and the keyboard
-    /// resolve their mode/workflow mounts below; Notes supplies its notebook
+    /// resolve their mode/workflow mounts below; Notes supplies the global
     /// mounts here so every surface still compiles through this one factory.
     private let effectiveVocabularyBooks: [VocabBook]?
 

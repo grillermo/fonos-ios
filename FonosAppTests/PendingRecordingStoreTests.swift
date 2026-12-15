@@ -67,16 +67,14 @@ final class PendingRecordingStoreTests {
         #expect(store.recording(id: saved.id) == nil)
     }
 
-    @Test("history scope lists dictate items; notebook scope lists that notebook's notes")
+    @Test("history scope lists dictate items; notes scope lists every note recording")
     func scopes() throws {
         let store = makeTempStore()
-        let notebookA = UUID()
         let dictate = try store.save(wav: oneSecondWAV(), surface: .dictate, workflowID: "wf.dictation", error: "e")
-        let noteA = try store.save(wav: oneSecondWAV(), surface: .note, notebookID: notebookA, error: "e")
-        let noteB = try store.save(wav: oneSecondWAV(), surface: .note, notebookID: UUID(), error: "e")
+        let noteA = try store.save(wav: oneSecondWAV(), surface: .note, error: "e")
+        let noteB = try store.save(wav: oneSecondWAV(), surface: .note, noteEntryID: UUID(), error: "e")
 
         #expect(store.pending(for: .history) == [dictate])
-        #expect(store.pending(for: .notebook(notebookA)) == [noteA])
         #expect(Set(store.pending(for: .notes).map(\.id)) == [noteA.id, noteB.id])
     }
 
@@ -96,6 +94,18 @@ final class PendingRecordingStoreTests {
         """
         let recording = try JSONDecoder().decode(PendingRecording.self, from: Data(json.utf8))
         #expect(recording.autoRetryStoppedAt == nil)
+    }
+
+    @Test("metadata from builds with notebooks still decodes, ignoring notebookID")
+    func decodesNotebookMetadata() throws {
+        let id = UUID()
+        let json = """
+        {"id":"\(id.uuidString)","surface":"note","notebookID":"\(UUID().uuidString)",
+         "createdAt":0,"lastError":"e","attempts":1,"durationSeconds":2}
+        """
+        let recording = try JSONDecoder().decode(PendingRecording.self, from: Data(json.utf8))
+        #expect(recording.id == id)
+        #expect(recording.surface == .note)
     }
 
     @Test("a permanent failure stops auto-retry and a temporary one restores it")
@@ -246,7 +256,7 @@ final class PendingRecordingStoreTests {
     func noteAudioIsM4A() throws {
         let store = makeTempStore()
         let wav = try pendingToneWAV()
-        let saved = try store.save(wav: wav, surface: .note, notebookID: UUID(), error: "e")
+        let saved = try store.save(wav: wav, surface: .note, error: "e")
 
         let url = store.audioURL(saved.id)
         #expect(url.pathExtension == "m4a")
@@ -271,7 +281,7 @@ final class PendingRecordingStoreTests {
     func encodeFailureKeepsWAV() throws {
         let store = makeTempStore()
         let unencodable = Data(count: 100)
-        let saved = try store.save(wav: unencodable, surface: .note, notebookID: UUID(), error: "e")
+        let saved = try store.save(wav: unencodable, surface: .note, error: "e")
 
         #expect(store.audioURL(saved.id).pathExtension == "wav")
         #expect(try store.audio(id: saved.id) == unencodable)
@@ -282,7 +292,7 @@ final class PendingRecordingStoreTests {
         let store = makeTempStore()
         try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
         let legacy = PendingRecording(
-            id: UUID(), surface: .note, workflowID: nil, notebookID: UUID(),
+            id: UUID(), surface: .note, workflowID: nil,
             createdAt: Date(), lastError: "e", attempts: 0, durationSeconds: 1
         )
         let wav = try pendingToneWAV(seconds: 1)
@@ -301,7 +311,7 @@ final class PendingRecordingStoreTests {
         let store = makeTempStore()
         let note = UUID()
         let saved = try store.save(
-            wav: oneSecondWAV(), surface: .note, notebookID: UUID(), noteEntryID: note, error: "e"
+            wav: oneSecondWAV(), surface: .note, noteEntryID: note, error: "e"
         )
         #expect(store.recording(id: saved.id)?.noteEntryID == note)
 
@@ -315,7 +325,7 @@ final class PendingRecordingStoreTests {
     @Test("discard removes the M4A and its JSON")
     func discardRemovesM4A() throws {
         let store = makeTempStore()
-        let saved = try store.save(wav: pendingToneWAV(), surface: .note, notebookID: UUID(), error: "e")
+        let saved = try store.save(wav: pendingToneWAV(), surface: .note, error: "e")
         store.discard(id: saved.id)
         #expect(try FileManager.default.contentsOfDirectory(atPath: store.directory.path).isEmpty)
     }
@@ -323,7 +333,7 @@ final class PendingRecordingStoreTests {
     @Test("an M4A without JSON is deleted only after an hour")
     func orphanM4A() throws {
         let store = makeTempStore()
-        let saved = try store.save(wav: pendingToneWAV(), surface: .note, notebookID: UUID(), error: "e")
+        let saved = try store.save(wav: pendingToneWAV(), surface: .note, error: "e")
         let url = store.audioURL(saved.id)
         try FileManager.default.removeItem(at: store.metadataURL(saved.id))
 
@@ -337,12 +347,11 @@ final class PendingRecordingStoreTests {
     @Test("any number of note recordings is kept")
     func noLimit() throws {
         let store = makeTempStore()
-        let notebook = UUID()
         let wav = try pendingToneWAV(seconds: 0.1)
         let saved = try (0..<150).map { _ in
-            try store.save(wav: wav, surface: .note, notebookID: notebook, error: "e")
+            try store.save(wav: wav, surface: .note, error: "e")
         }
-        #expect(Set(store.pending(for: .notebook(notebook)).map(\.id)) == Set(saved.map(\.id)))
+        #expect(Set(store.pending(for: .notes).map(\.id)) == Set(saved.map(\.id)))
     }
 
     @Test("a corrupt JSON is skipped but its files are kept")

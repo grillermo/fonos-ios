@@ -35,7 +35,6 @@ struct PendingRecordingFailureTests {
         STTError.m4aUnsupported,
         STTError.profileUnavailable("x"),
         PendingRecordingError.recipeUnavailable,
-        PendingRecordingError.notebookUnavailable,
     ])
     func permanent(_ error: any Error) {
         #expect(PendingRecordingFailure.classify(error) == .permanent)
@@ -77,7 +76,7 @@ struct PendingRecordingTitleTests {
         noteEntryID: UUID? = nil
     ) -> PendingRecording {
         PendingRecording(
-            id: UUID(), surface: surface, workflowID: nil, notebookID: nil,
+            id: UUID(), surface: surface, workflowID: nil,
             createdAt: Date(), lastError: "e", attempts: 0, durationSeconds: 1,
             noteEntryID: noteEntryID
         )
@@ -87,19 +86,16 @@ struct PendingRecordingTitleTests {
     @MainActor
     func titles() {
         #expect(PendingRecordingsView.title(
-            for: recording(surface: .dictate), recipeName: "Polish", notebookName: nil
+            for: recording(surface: .dictate), recipeName: "Polish"
         ) == "Polish")
         #expect(PendingRecordingsView.title(
-            for: recording(surface: .dictate), recipeName: nil, notebookName: nil
+            for: recording(surface: .dictate), recipeName: nil
         ) == "Dictation")
         #expect(PendingRecordingsView.title(
-            for: recording(surface: .note), recipeName: nil, notebookName: "Work"
-        ) == "Voice note · Work")
-        #expect(PendingRecordingsView.title(
-            for: recording(surface: .note, noteEntryID: UUID()), recipeName: nil, notebookName: "Ideas"
-        ) == "Addition · Ideas")
-        #expect(PendingRecordingsView.title(
-            for: recording(surface: .note), recipeName: nil, notebookName: nil
+            for: recording(surface: .note), recipeName: nil
         ) == "Voice note")
+        #expect(PendingRecordingsView.title(
+            for: recording(surface: .note, noteEntryID: UUID()), recipeName: nil
+        ) == "Addition")
     }
 }

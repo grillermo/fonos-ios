@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Recording modal sheet for capturing a voice note into a notebook.
+/// Recording modal sheet for capturing a voice note.
 struct RecordNoteSheet: View {
-    let notebook: NoteContainer
     @ObservedObject var noteViewModel: NoteViewModel
     /// The note being added to, so a failed recording can retry into it.
     var appendingTo: UUID?
@@ -19,15 +18,10 @@ struct RecordNoteSheet: View {
 
             VStack(spacing: 32) {
                 // Header
-                VStack(spacing: 6) {
-                    Text("Recording to")
-                        .font(.system(size: 13))
-                        .foregroundColor(Color(hex: "#fafaf9").opacity(0.5))
-                    Text(notebook.title)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(Color(hex: "#fafaf9"))
-                }
-                .padding(.top, 32)
+                Text(appendingTo == nil && onTranscribed == nil ? "New Note" : "Add to Note")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(Color(hex: "#fafaf9"))
+                    .padding(.top, 32)
 
                 // Waveform
                 WaveformView(
@@ -88,7 +82,7 @@ struct RecordNoteSheet: View {
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 32)
                         if noteViewModel.lastFailureSavedForRetry {
-                            Text("Saved to this notebook for retry.")
+                            Text("Saved for retry.")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(Color(hex: "#fb923c"))
                         }
@@ -105,7 +99,6 @@ struct RecordNoteSheet: View {
         }
         .onAppear {
             noteViewModel.startRecording(
-                to: notebook.id,
                 appendingTo: appendingTo,
                 onTranscribed: onTranscribed
             )
@@ -125,7 +118,7 @@ struct RecordNoteSheet: View {
 
     private var stopButton: some View {
         Button {
-            noteViewModel.stopRecording(to: notebook.id)
+            noteViewModel.stopRecording()
             stopTimer()
         } label: {
             ZStack {

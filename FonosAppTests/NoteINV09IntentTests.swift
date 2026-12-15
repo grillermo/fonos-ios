@@ -1,7 +1,7 @@
 // NoteINV09: RecordNoteIntent AppIntent compiles and is discoverable.
 //
 // Verifier: auto
-// Level: unit (metadata, registration, options, and deep-link contracts)
+// Level: unit (metadata, registration, and deep-link contracts)
 // Run: xcodebuild test -scheme FonosApp -only-testing:FonosAppTests/NoteINV09IntentTests
 
 import Testing
@@ -40,7 +40,7 @@ struct NoteINV09IntentTests {
         #expect(intent.openAppWhenRun == true)
     }
 
-    // MARK: - v2: AppShortcuts registration & Notebook options provider
+    // MARK: - v2: AppShortcuts registration & deep link
 
     @Test("FonosShortcuts.appShortcuts registers at least two intents (Dictate + RecordNote)")
     func appShortcutsRegistration() {
@@ -50,92 +50,23 @@ struct NoteINV09IntentTests {
         #expect(count >= 2)
     }
 
-    @Test("NotebookOptionsProvider stores UUID values and displays catalog titles")
-    func optionsProviderReadsCatalog() async throws {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("opts-test-\(UUID().uuidString).json")
-        try SharedNotebookCatalog.write([
-            SharedNotebookCatalog.Entry(id: "id1", title: "Work"),
-            SharedNotebookCatalog.Entry(id: "id2", title: "Personal")
-        ], to: url)
-
-        let provider = NotebookOptionsProvider(catalogURL: url)
-        let results = try await provider.results()
-        #expect(results.items.sorted() == ["id1", "id2"])
-        let titles = results.sections
-            .flatMap(\.items)
-            .map { String(localized: $0.description.title) }
-        #expect(titles.sorted() == ["Personal", "Work"])
-    }
-
-    @Test("NotebookOptionsProvider returns empty array when catalog file is missing")
-    func optionsProviderEmptyWhenMissing() async throws {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("missing-\(UUID().uuidString).json")
-        let provider = NotebookOptionsProvider(catalogURL: url)
-        let results = try await provider.results()
-        #expect(results.items.isEmpty)
-    }
-
-    @Test("RecordNoteIntent preserves the selected notebook UUID")
-    func recordNoteIntentBuildsTargetedURL() throws {
-        let id = UUID()
-        let intent = RecordNoteIntent()
-        intent.notebookId = id.uuidString
-
-        let url = try intent.deepLinkURL(catalog: [
-            SharedNotebookCatalog.Entry(id: id.uuidString, title: "Work")
-        ])
+    @Test("RecordNoteIntent opens fonos://note with no query items")
+    func recordNoteIntentBuildsNoteURL() throws {
+        let url = try RecordNoteIntent().deepLinkURL()
         let components = try #require(URLComponents(
             url: url,
             resolvingAgainstBaseURL: false
         ))
+        #expect(url.scheme == "fonos")
         #expect(url.host == "note")
-        #expect(components.queryItems?.first(where: { $0.name == "notebook" })?.value
-                == id.uuidString)
+        // Every note goes to the one list, so there is nothing to target.
+        #expect(components.queryItems == nil)
     }
 
-    @Test("duplicate notebook titles remain distinct and legacy title selection fails safely")
-    func duplicateNotebookTitlesAreDisambiguated() async throws {
-        let firstID = UUID()
-        let secondID = UUID()
-        let entries = [
-            SharedNotebookCatalog.Entry(id: firstID.uuidString, title: "Work"),
-            SharedNotebookCatalog.Entry(id: secondID.uuidString, title: "Work")
-        ]
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("duplicate-opts-\(UUID().uuidString).json")
-        try SharedNotebookCatalog.write(entries, to: url)
-
-        let results = try await NotebookOptionsProvider(catalogURL: url).results()
-        #expect(Set(results.items) == Set([firstID.uuidString, secondID.uuidString]))
-        let items = results.sections.flatMap(\.items)
-        #expect(items.allSatisfy { $0.description.subtitle != nil })
-
-        let selectedByID = RecordNoteIntent()
-        selectedByID.notebookId = secondID.uuidString
-        let selectedURL = try selectedByID.deepLinkURL(catalog: entries)
-        let selectedComponents = try #require(URLComponents(
-            url: selectedURL,
-            resolvingAgainstBaseURL: false
-        ))
-        #expect(selectedComponents.queryItems?.first(where: { $0.name == "notebook" })?.value
-                == secondID.uuidString)
-
-        let legacyTitle = RecordNoteIntent()
-        legacyTitle.notebookId = "Work"
-        #expect(throws: RecordNoteIntentLaunchError.ambiguousNotebookTitle("Work")) {
-            try legacyTitle.deepLinkURL(catalog: entries)
-        }
-    }
-
-    @Test("RecordNoteIntent rejects a stale notebook selection")
-    func recordNoteIntentRejectsUnknownNotebook() {
-        let intent = RecordNoteIntent()
-        intent.notebookId = "Deleted notebook"
-
-        #expect(throws: RecordNoteIntentLaunchError.notebookUnavailable("Deleted notebook")) {
-            try intent.deepLinkURL(catalog: [])
+    @Test("RecordNoteIntentLaunchError cases describe themselves")
+    func launchErrorsHaveDescriptions() {
+        for error in [RecordNoteIntentLaunchError.invalidDeepLink, .couldNotOpenApp] {
+            #expect(error.errorDescription?.isEmpty == false)
         }
     }
 

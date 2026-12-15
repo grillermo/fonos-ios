@@ -30,31 +30,32 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
     /// Cleared when a new recording starts.
     @Published private(set) var lastCreatedEntryID: UUID?
 
-    /// True while permission is pending or capture owns a frozen notebook.
-    /// This closes the brief `.idle` window during the system permission sheet
-    /// so a second deep link cannot retarget an in-flight recording.
-    var isCapturePendingOrActive: Bool { activeContainerID != nil }
+    /// True while permission is pending or a capture is running. This closes
+    /// the brief `.idle` window during the system permission sheet so a second
+    /// deep link cannot start another recording over an in-flight one.
+    var isCapturePendingOrActive: Bool { activeCaptureID != nil }
 
     // MARK: - Services
 
     private let noteService: NoteService
     private let audioCapture: any AudioCapturing
     private var levelPollTimer: Timer?
-    private var activeContainerID: UUID?
+    /// Identifies the capture in flight, so late callbacks from an earlier
+    /// one are ignored.
+    private var activeCaptureID: UUID?
     private var transcriptHandler: (@MainActor (String) -> Void)?
     private var appendTargetID: UUID?
 
     // MARK: - Injected providers (for tests)
 
     private var _testSTT: (any STTProvider)?
-    private var _testLLM: (any VoiceWorkflowLLMProvider)?
 
     // MARK: - Config (for production provider resolution)
 
     var config: AppConfig = AppConfig()
 
-    /// Vocab books + mounts (P1-1): global ∪ notebook mounts feed STT biasing,
-    /// deterministic corrections, and the notebook LLM glossary.
+    /// Vocab books + mounts: the global mounts feed note STT biasing and
+    /// deterministic corrections.
     var vocabStore = VocabStore()
 
     // MARK: - Pending recordings
@@ -85,20 +86,18 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
     /// plan used in production rather than selecting a separate test pipeline.
     init(noteService: NoteService,
          sttProvider: (any STTProvider)?,
-         llmProvider: (any VoiceWorkflowLLMProvider)?,
          audioCapture: any AudioCapturing = AudioCaptureService()) {
         self.noteService = noteService
         self._testSTT = sttProvider
-        self._testLLM = llmProvider
         self.audioCapture = audioCapture
     }
 
     // MARK: - Recording Control
 
     private func updateRecordingStopRoute() {
-        if recordingState == .recording, let containerId = activeContainerID {
+        if recordingState == .recording, activeCaptureID != nil {
             RecordingStopRouter.shared.register(self) { [weak self] in
-                self?.stopRecording(to: containerId)
+                self?.stopRecording()
             }
         } else {
             RecordingStopRouter.shared.unregister(self)
@@ -109,18 +108,18 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
     /// of into a new note, which is how an open note takes dictated text.
     /// `appendingTo` names that note, so a failed run can retry into it.
     func startRecording(
-        to containerId: UUID,
         appendingTo entryID: UUID? = nil,
         onTranscribed: (@MainActor (String) -> Void)? = nil
     ) {
         PendingRecordingPlayer.shared.stop()
-        guard activeContainerID == nil,
+        guard activeCaptureID == nil,
               (recordingState == .idle || {
             if case .done = recordingState { return true }
             if case .error = recordingState { return true }
             return false
         }()) else { return }
-        activeContainerID = containerId
+        let captureID = UUID()
+        activeCaptureID = captureID
         transcriptHandler = onTranscribed
         appendTargetID = entryID
         lastCreatedEntryID = nil
@@ -129,37 +128,37 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
         let permission = audioCapture.micPermissionStatus()
         switch permission {
         case .granted:
-            doStartCapture(to: containerId)
+            doStartCapture(captureID)
         case .undetermined:
             Task { @MainActor in
                 let granted = await audioCapture.requestMicPermission()
-                if granted, activeContainerID == containerId {
-                    doStartCapture(to: containerId)
+                if granted, activeCaptureID == captureID {
+                    doStartCapture(captureID)
                 } else {
-                    activeContainerID = nil
+                    activeCaptureID = nil
                     clearSavedForRetryFlag()
                     recordingState = .error(message: "Microphone permission is required.")
                 }
             }
         case .denied:
-            activeContainerID = nil
+            activeCaptureID = nil
             clearSavedForRetryFlag()
             recordingState = .error(message: "Microphone permission denied.")
         @unknown default:
-            activeContainerID = nil
+            activeCaptureID = nil
             clearSavedForRetryFlag()
             recordingState = .error(message: "Microphone permission unavailable.")
         }
     }
 
-    private func doStartCapture(to containerId: UUID) {
+    private func doStartCapture(_ captureID: UUID) {
         recordingState = .recording
         startLevelPolling()
         audioCapture.startCapture(
             onInterruption: { [weak self] in
                 Task { @MainActor in
-                    guard let self, self.activeContainerID == containerId else { return }
-                    self.activeContainerID = nil
+                    guard let self, self.activeCaptureID == captureID else { return }
+                    self.activeCaptureID = nil
                     self.stopLevelPolling()
                     self.clearSavedForRetryFlag()
                     self.recordingState = .error(message: "Recording was interrupted.")
@@ -167,8 +166,8 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
             },
             onMaximumDurationReached: { [weak self] wavData in
                 Task { @MainActor in
-                    guard let self, self.activeContainerID == containerId else { return }
-                    self.activeContainerID = nil
+                    guard let self, self.activeCaptureID == captureID else { return }
+                    self.activeCaptureID = nil
                     self.stopLevelPolling()
                     guard let wavData, !wavData.isEmpty else {
                         self.clearSavedForRetryFlag()
@@ -179,7 +178,6 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
                     }
                     self.recordingState = .processing
                     await self.recordAndStore(
-                        to: containerId,
                         audioData: wavData,
                         appendingTo: self.appendTargetID,
                         onTranscribed: self.transcriptHandler
@@ -190,7 +188,7 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
                 Task { @MainActor in
                     guard let self else { return }
                     if let error {
-                        self.activeContainerID = nil
+                        self.activeCaptureID = nil
                         self.clearSavedForRetryFlag()
                         self.recordingState = .error(message: error.localizedDescription)
                         self.stopLevelPolling()
@@ -200,10 +198,10 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
         )
     }
 
-    func stopRecording(to containerId: UUID) {
+    func stopRecording() {
         guard case .recording = recordingState else { return }
         stopLevelPolling()
-        activeContainerID = nil
+        activeCaptureID = nil
 
         // An empty capture must not be uploaded: the server cannot probe a
         // zero-byte file and answers HTTP 415 "Unsupported audio". It still
@@ -217,7 +215,6 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
                 let message = PendingRecordingStore.noAudioMessage
                 await keepForRetry(
                     audio: Data(),
-                    in: containerId,
                     appendingTo: entryID,
                     error: message,
                     permanent: true
@@ -232,7 +229,6 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
         let entryID = appendTargetID
         Task {
             await recordAndStore(
-                to: containerId,
                 audioData: wavData,
                 appendingTo: entryID,
                 onTranscribed: onTranscribed
@@ -242,38 +238,31 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
 
     // MARK: - Core workflow
 
-    /// Compile the notebook's settings into a frozen voice workflow, execute it,
-    /// then adapt the result into a NoteEntry. Dictate, keyboard and Notes now
-    /// share provider resolution, vocabulary, correction, fallback and tracing.
-    /// A failure keeps the audio so the notebook can retry it.
+    /// Run the note workflow (transcription only), then adapt the result into
+    /// a NoteEntry. Dictate, keyboard and Notes share provider resolution,
+    /// vocabulary, correction and tracing. A failure keeps the audio so it can
+    /// be retried.
     func recordAndStore(
-        to containerId: UUID,
         audioData: Data,
         appendingTo entryID: UUID? = nil,
         onTranscribed: (@MainActor (String) -> Void)? = nil
     ) async {
         clearSavedForRetryFlag()
-        guard noteService.notebook(id: containerId) != nil else {
-            recordingState = .error(message: "Notebook not found.")
-            return
-        }
 
         do {
+            let result = try await runRecipe(audioData: audioData)
             if let onTranscribed {
-                let run = try await runRecipe(in: containerId, audioData: audioData)
-                onTranscribed(Self.noteText(from: run.result, recipe: run.recipe))
+                onTranscribed(result.rawText)
             } else {
-                let run = try await runRecipe(in: containerId, audioData: audioData)
-                let entry = try persist(run.result, recipe: run.recipe, to: containerId)
+                let entry = try persist(result)
                 lastCreatedEntryID = entry.id
             }
             recordingState = .done
         } catch {
-            noteVMLog.error("Notebook workflow failed: \(error.localizedDescription)")
+            noteVMLog.error("Note workflow failed: \(error.localizedDescription)")
             if PendingRecordingStore.shouldKeep(error: error, audio: audioData) {
                 await keepForRetry(
                     audio: audioData,
-                    in: containerId,
                     appendingTo: entryID,
                     error: error.localizedDescription,
                     permanent: PendingRecordingFailure.classify(error) == .permanent
@@ -286,7 +275,6 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
     /// Adds a failed recording to the retry queue, and flags it for the sheet.
     private func keepForRetry(
         audio: Data,
-        in containerId: UUID,
         appendingTo entryID: UUID?,
         error message: String,
         permanent: Bool
@@ -298,7 +286,6 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
                 try store.save(
                     wav: audio,
                     surface: .note,
-                    notebookID: containerId,
                     noteEntryID: entryID,
                     error: message,
                     autoRetryStopped: permanent
@@ -316,9 +303,9 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
         recordingState == .recording || recordingState == .processing
     }
 
-    /// Retry from the notebook, compiled from its current settings: the text
-    /// goes to the end of the note it was recorded for, or into a new note
-    /// when it had none or that note is gone. Either way it is then copied.
+    /// Retry with the current settings: the text goes to the end of the note
+    /// it was recorded for, or into a new note when it had none or that note
+    /// is gone. Either way it is then copied.
     @discardableResult
     func retryPendingRecording(_ id: UUID, copy: Bool = true) async throws -> String {
         guard !retryingPendingIDs.contains(id) else { throw PendingRecordingError.alreadyRetrying }
@@ -327,13 +314,8 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
         defer { retryingPendingIDs.remove(id) }
 
         do {
-            guard let notebookID = pending.notebookID,
-                  noteService.notebook(id: notebookID) != nil else {
-                throw PendingRecordingError.notebookUnavailable
-            }
             let audioData = try pendingStore.audio(id: id)
             let text = try await transcribeAndStore(
-                to: notebookID,
                 audioData: audioData,
                 appendingTo: pending.noteEntryID
             )
@@ -373,36 +355,26 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
         }
     }
 
-    /// Runs the notebook recipe and stores the text, at the end of `entryID`
+    /// Runs the note recipe and stores the text, at the end of `entryID`
     /// if that note still exists, otherwise as a new note. Returns the text.
     private func transcribeAndStore(
-        to containerId: UUID,
         audioData: Data,
         appendingTo entryID: UUID? = nil
     ) async throws -> String {
-        let run = try await runRecipe(in: containerId, audioData: audioData)
-        if let entryID {
-            let text = Self.noteText(from: run.result, recipe: run.recipe)
-            if try noteService.appendToEntry(entryID, text: text) { return text }
+        let result = try await runRecipe(audioData: audioData)
+        if let entryID, try noteService.appendToEntry(entryID, text: result.rawText) {
+            return result.rawText
         }
-        let entry = try persist(run.result, recipe: run.recipe, to: containerId)
-        return entry.processedText ?? entry.rawText
+        return try persist(result).rawText
     }
 
-    private func runRecipe(
-        in containerId: UUID,
-        audioData: Data
-    ) async throws -> (result: VoiceWorkflowResult, recipe: NotebookPipeline.WorkflowRecipe) {
-        guard let notebook = noteService.notebook(id: containerId) else {
-            throw PendingRecordingError.notebookUnavailable
-        }
-        let recipe = NotebookPipeline.workflowRecipe(for: notebook)
+    private func runRecipe(audioData: Data) async throws -> VoiceWorkflowResult {
+        let recipe = NotePipeline.workflowRecipe()
         let factory = VoiceWorkflowPlanFactory(
             config: config,
             vocabStore: vocabStore,
             sttProviderOverride: _testSTT,
-            llmProviderOverride: _testLLM,
-            effectiveVocabularyBooks: vocabStore.effectiveBooks(notebookID: containerId)
+            effectiveVocabularyBooks: vocabStore.effectiveBooks(modeID: nil)
         )
         let compilation = try factory.compile(
             definition: recipe.definition,
@@ -411,20 +383,10 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
             supportedOutputTypes: ["return_to_caller"],
             resolveOutput: { _ in ReturnToCallerVoiceWorkflowOutput() }
         )
-        let result = try await VoiceWorkflowEngine().run(
+        return try await VoiceWorkflowEngine().run(
             VoiceWorkflowRunInput(audioData: audioData),
             using: compilation.plan
         )
-        return (result, recipe)
-    }
-
-    /// The LLM text when the recipe's LLM step succeeded, otherwise the
-    /// transcript, which is what a stored note would show.
-    private static func noteText(
-        from result: VoiceWorkflowResult,
-        recipe: NotebookPipeline.WorkflowRecipe
-    ) -> String {
-        recipe.hasLLM && result.degradations.isEmpty ? result.finalText : result.rawText
     }
 
     /// Adds dictated text to the end of a note, separated by one space unless
@@ -434,21 +396,8 @@ final class NoteViewModel: ObservableObject, @unchecked Sendable {
         return addition.isEmpty ? text : text + " " + addition
     }
 
-    private func persist(
-        _ result: VoiceWorkflowResult,
-        recipe: NotebookPipeline.WorkflowRecipe,
-        to containerId: UUID
-    ) throws -> NoteEntry {
-        let processedText = recipe.hasLLM && result.degradations.isEmpty
-            ? result.finalText
-            : nil
-        return try noteService.addEntry(
-            to: containerId,
-            rawText: result.rawText,
-            processedText: processedText,
-            mode: recipe.hasLLM ? "llm" : "raw",
-            language: recipe.language
-        )
+    private func persist(_ result: VoiceWorkflowResult) throws -> NoteEntry {
+        try noteService.addEntry(rawText: result.rawText)
     }
 
     // MARK: - Audio Level Polling

@@ -200,18 +200,6 @@ struct VocabStoreTests {
         #expect(store.effectiveBooks(modeID: "raw").map(\.id) == ["g"])
     }
 
-    @Test("notebook mounts resolve alongside global")
-    func notebookMountsResolve() {
-        let store = VocabStore(defaults: freshDefaults())
-        let nbID = UUID()
-        store.upsert(VocabBook(id: "g", name: "G"))
-        store.upsert(VocabBook(id: "n", name: "N"))
-        store.setMounted(["g"], forKey: VocabStore.globalMountKey)
-        store.setMounted(["n"], forKey: VocabStore.notebookMountKey(nbID))
-        #expect(store.effectiveBooks(notebookID: nbID).map(\.id) == ["g", "n"])
-        #expect(store.effectiveBooks(notebookID: UUID()).map(\.id) == ["g"])
-    }
-
     @Test("addCorrectionRule creates a globally-mounted Corrections book")
     func correctionCapture() {
         let store = VocabStore(defaults: freshDefaults())
@@ -258,12 +246,12 @@ struct VocabStoreTests {
     @Test("snapshot replacement is atomic and prunes obsolete scoped mounts")
     func snapshotReplacement() {
         let store = VocabStore(defaults: freshDefaults())
-        let notebookID = UUID()
+        let legacyNotebookKey = "notebook:\(UUID().uuidString)"
         store.upsert(VocabBook(id: "old", name: "Old"))
         store.upsert(VocabBook(id: "keep", name: "Phone copy"))
         store.setMounted(["old"], forKey: VocabStore.globalMountKey)
         store.setMounted(["old", "keep", "missing"], forKey: VocabStore.modeMountKey("formal"))
-        store.setMounted(["old"], forKey: VocabStore.notebookMountKey(notebookID))
+        store.setMounted(["old"], forKey: legacyNotebookKey)
 
         store.replace(
             books: [
@@ -278,7 +266,7 @@ struct VocabStoreTests {
         #expect(store.book(id: "old") == nil)
         #expect(store.mountedIDs(forKey: VocabStore.globalMountKey) == ["new", "future"])
         #expect(store.mountedIDs(forKey: VocabStore.modeMountKey("formal")) == ["keep"])
-        #expect(store.mountedIDs(forKey: VocabStore.notebookMountKey(notebookID)).isEmpty)
+        #expect(store.mountedIDs(forKey: legacyNotebookKey).isEmpty)
     }
 }
 
@@ -420,23 +408,33 @@ struct VocabPipelineTests {
         #expect(prompt.contains("Domain vocabulary: MySQL, Kubernetes"))
     }
 
-    @Test("note pipeline applies correction rules before storing")
+    @Test("note pipeline applies global correction rules before storing")
     @MainActor
     func notePipelineAppliesRules() async throws {
         let noteService = NoteService()
-        let notebook = try noteService.createNotebook(title: "Vocab NB")
+        let stt = VocabRecordingSTT(transcript: "my sequel notes")
+        let vm = NoteViewModel(noteService: noteService, sttProvider: stt)
+        vm.vocabStore = storeWithGlobalBook()
+        await vm.recordAndStore(audioData: Data(count: 44))
+        let entries = noteService.allEntries()
+        #expect(entries.first?.rawText == "MySQL notes")
+        #expect(stt.receivedVocabulary == ["MySQL", "Kubernetes"])
+    }
+
+    @Test("note pipeline ignores books mounted only on a mode")
+    @MainActor
+    func notePipelineIgnoresModeMounts() async throws {
+        let noteService = NoteService()
         let store = freshStore()
-        store.upsert(VocabBook(id: "nb", name: "NB",
+        store.upsert(VocabBook(id: "m", name: "Mode only",
                                rules: [VocabRule(from: "my sequel", to: "MySQL")]))
-        store.setMounted(["nb"], forKey: VocabStore.notebookMountKey(notebook.id))
+        store.setMounted(["m"], forKey: VocabStore.modeMountKey("polish"))
 
         let vm = NoteViewModel(noteService: noteService,
-                               sttProvider: VocabRecordingSTT(transcript: "my sequel notes"),
-                               llmProvider: nil)
+                               sttProvider: VocabRecordingSTT(transcript: "my sequel notes"))
         vm.vocabStore = store
-        await vm.recordAndStore(to: notebook.id, audioData: Data(count: 44))
-        let entries = noteService.entriesForNotebook(notebook.id)
-        #expect(entries.first?.rawText == "MySQL notes")
+        await vm.recordAndStore(audioData: Data(count: 44))
+        #expect(noteService.allEntries().first?.rawText == "my sequel notes")
     }
 }
 
@@ -564,20 +562,5 @@ struct VocabContextTests {
 
         let empty = VocabStore(defaults: UserDefaults(suiteName: "vc-empty-\(UUID().uuidString)")!)
         #expect(empty.context(modeID: "raw").glossary == nil)
-    }
-
-    @Test("context(notebookID:) resolves global plus notebook mounts")
-    func contextNotebook() {
-        let name = "vc-nb-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
-        d.removePersistentDomain(forName: name)
-        let s = VocabStore(defaults: d)
-        let nb = UUID()
-        s.upsert(VocabBook(id: "g", name: "G", terms: ["Global"]))
-        s.upsert(VocabBook(id: "n", name: "N", terms: ["Notebook"]))
-        s.setMounted(["g"], forKey: VocabStore.globalMountKey)
-        s.setMounted(["n"], forKey: VocabStore.notebookMountKey(nb))
-        #expect(s.context(notebookID: nb).terms == ["Global", "Notebook"])
-        #expect(s.context(notebookID: UUID()).terms == ["Global"])
     }
 }

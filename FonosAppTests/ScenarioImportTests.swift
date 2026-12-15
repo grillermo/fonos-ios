@@ -268,12 +268,12 @@ struct ScenarioImportTests {
     @Test("vocab section replaces desktop snapshot and prunes stale phone mounts")
     func vocabSnapshotReplacesExistingPhoneState() throws {
         let store = freshStore()
-        let notebookID = UUID()
+        let legacyNotebookKey = "notebook:\(UUID().uuidString)"
         store.upsert(VocabBook(id: "old", name: "Phone only"))
         store.upsert(VocabBook(id: "keep", name: "Old copy"))
         store.setMounted(["old"], forKey: VocabStore.globalMountKey)
         store.setMounted(["old", "keep", "missing"], forKey: VocabStore.modeMountKey("polish"))
-        store.setMounted(["old"], forKey: VocabStore.notebookMountKey(notebookID))
+        store.setMounted(["old"], forKey: legacyNotebookKey)
         let data = """
         {"vocab":{
           "vocab_books":[
@@ -292,7 +292,7 @@ struct ScenarioImportTests {
         #expect(store.book(id: "keep")?.name == "Desktop copy")
         #expect(store.mountedIDs(forKey: VocabStore.globalMountKey) == ["fresh", "future-book"])
         #expect(store.mountedIDs(forKey: VocabStore.modeMountKey("polish")) == ["keep"])
-        #expect(store.mountedIDs(forKey: VocabStore.notebookMountKey(notebookID)).isEmpty)
+        #expect(store.mountedIDs(forKey: legacyNotebookKey).isEmpty)
         #expect(summary.vocabApplied)
         #expect(summary.vocabBooksImported == 2)
     }

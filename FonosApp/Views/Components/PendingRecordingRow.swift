@@ -134,7 +134,7 @@ struct PendingRecordingRow: View {
 #Preview {
     func sample(_ error: String) -> PendingRecording {
         PendingRecording(
-            id: UUID(), surface: .dictate, workflowID: nil, notebookID: nil,
+            id: UUID(), surface: .dictate, workflowID: nil,
             createdAt: Date(), lastError: error, attempts: 1, durationSeconds: 75
         )
     }
