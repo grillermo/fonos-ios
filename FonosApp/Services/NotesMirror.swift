@@ -164,7 +164,9 @@ struct NotesMirror: Sendable {
         func claim(_ path: String, for note: Note) {
             paths[note.id] = path
             usedPaths.insert(path.lowercased())
-            if let number = Self.noteNumber(path) { used.insert(number) }
+            // A numeric title ("1984") is not a note number; the path check
+            // alone keeps a plain note off its file.
+            if note.slug?.isEmpty != false, let number = Self.noteNumber(path) { used.insert(number) }
         }
 
         func isFree(_ path: String, for note: Note) -> Bool {

@@ -384,6 +384,16 @@ final class NotesMirrorTests {
         #expect(try text("my-article.md") == "article")
     }
 
+    @Test("a numeric title does not advance the numbering of plain notes")
+    func numericSlugDoesNotAdvanceNumbering() throws {
+        let article = note("article", created: 1, slug: "1984")
+        mirror.sync([article])
+
+        mirror.sync([article, note("plain", created: 2)])
+
+        #expect(try files() == [".fonos-mirror.json", "001.md", "1984.md"])
+    }
+
     @Test("a note with a numeric slug keeps its file across runs")
     func numericSlugIsStable() throws {
         let notes = [note("article", created: 1, slug: "001"), note("plain", created: 2)]
