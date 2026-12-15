@@ -57,8 +57,8 @@ struct CoordinatedMirrorFileSystem: MirrorFileSystem {
 }
 
 /// Keeps iCloud Drive → Fonos in step with the notes: one numbered `.md` per
-/// note, all in one folder. One-way and always on: when iCloud Drive is unavailable it logs
-/// once and does nothing. Failures never reach the UI or note saving.
+/// note (article notes named after their title), all in one folder. One-way and
+/// always on: when iCloud Drive is unavailable it logs once and does nothing. Failures never reach the UI or note saving.
 @MainActor
 final class ICloudNotesSync {
     nonisolated static let containerID = "iCloud.me.chiq.fonos"
@@ -144,17 +144,22 @@ final class ICloudNotesSync {
     }
 
     private func snapshot() -> [NotesMirror.Note] {
-        noteService.allEntries().map { entry in
-            NotesMirror.Note(
-                id: entry.id,
-                createdAt: entry.createdAt,
-                markdown: Self.markdown(for: entry)
-            )
-        }
+        noteService.allEntries().map(Self.mirrorNote(for:))
+    }
+
+    /// What the mirror writes for a note: its text, named by the slug of its
+    /// article title when it has one.
+    nonisolated static func mirrorNote(for entry: NoteEntry) -> NotesMirror.Note {
+        NotesMirror.Note(
+            id: entry.id,
+            createdAt: entry.createdAt,
+            markdown: markdown(for: entry),
+            slug: entry.sourceTitle.flatMap { NotesMirror.slugify($0) }
+        )
     }
 
     /// The note's text as shown in the app, ending in a newline.
-    static func markdown(for entry: NoteEntry) -> String {
+    nonisolated static func markdown(for entry: NoteEntry) -> String {
         let text = entry.processedText ?? entry.rawText
         return text.hasSuffix("\n") ? text : text + "\n"
     }

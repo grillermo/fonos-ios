@@ -370,4 +370,26 @@ final class NotesMirrorTests {
         #expect(try text("001.md") == "article")
         #expect(try text("002.md") == "plain")
     }
+
+    // MARK: - iCloud snapshot
+
+    @Test("an article note is mirrored under the slug of its title")
+    func iCloudSnapshotUsesTitleSlug() {
+        let entry = NoteEntry(
+            rawText: "# Café Crème\nhttps://example.com/a\n\n",
+            sourceURL: "https://example.com/a",
+            sourceTitle: "Café Crème"
+        )
+        let mirrored = ICloudNotesSync.mirrorNote(for: entry)
+        #expect(mirrored.id == entry.id)
+        #expect(mirrored.slug == "cafe-creme")
+        #expect(mirrored.markdown == "# Café Crème\nhttps://example.com/a\n\n")
+    }
+
+    @Test("an ordinary note is mirrored without a slug")
+    func iCloudSnapshotPlainNote() {
+        let mirrored = ICloudNotesSync.mirrorNote(for: NoteEntry(rawText: "hello"))
+        #expect(mirrored.slug == nil)
+        #expect(mirrored.markdown == "hello\n")
+    }
 }
