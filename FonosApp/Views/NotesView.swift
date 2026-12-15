@@ -14,8 +14,9 @@ struct NotesView: View {
     /// The article note a deep-link recording goes into; nil for a new note.
     @State private var recordingTargetEntryID: UUID?
     @State private var editingEntry: NoteEntry?
-    /// A deep link that arrived over the editor, held until it has closed.
-    @State private var requestAwaitingEditorClose: NoteRecordingDeepLinkRequest?
+    /// A deep link that arrived over the editor or the record sheet, held
+    /// until that sheet has closed.
+    @State private var requestAwaitingSheetClose: NoteRecordingDeepLinkRequest?
     @State private var handledRecordingRequestID: UUID?
     @State private var routeError: String?
     @State private var persistenceError: String?
@@ -227,6 +228,8 @@ struct NotesView: View {
     private func openRecordedNote() {
         recordingTargetEntryID = nil
         reloadEntries()
+        // A link is waiting: record for it rather than opening the editor.
+        if replayHeldRequest() { return }
         guard noteViewModel.recordingState == .done,
               let id = noteViewModel.lastCreatedEntryID,
               let entry = entries.first(where: { $0.id == id }) else { return }
@@ -235,10 +238,14 @@ struct NotesView: View {
 
     private func editorDismissed() {
         reloadEntries()
-        if let request = requestAwaitingEditorClose {
-            requestAwaitingEditorClose = nil
-            openAndRecord(request: request)
-        }
+        _ = replayHeldRequest()
+    }
+
+    private func replayHeldRequest() -> Bool {
+        guard let request = requestAwaitingSheetClose else { return false }
+        requestAwaitingSheetClose = nil
+        openAndRecord(request: request)
+        return true
     }
 
     private func retry(_ id: UUID) {
@@ -277,7 +284,9 @@ struct NotesView: View {
     /// names a URL, else a new note) unless one is already starting or in
     /// progress. An open editor is closed first, and recording starts once it
     /// has: it saves as it closes, and left open it would hold an older copy of
-    /// the note than the one the transcript is added to.
+    /// the note than the one the transcript is added to. A record sheet still
+    /// showing how the last recording ended is closed first too: it only
+    /// starts recording as it appears.
     private func openAndRecord(request: NoteRecordingDeepLinkRequest) {
         guard !noteViewModel.isCapturePendingOrActive else {
             routeError = "A voice note is already starting or recording. Finish it before starting another."
@@ -290,10 +299,11 @@ struct NotesView: View {
         case .idle, .done, .error:
             break
         }
-        // A second link while the editor is closing replaces the first.
-        guard editingEntry == nil, requestAwaitingEditorClose == nil else {
-            requestAwaitingEditorClose = request
+        // A second link while a sheet is closing replaces the first.
+        guard editingEntry == nil, !isRecording, requestAwaitingSheetClose == nil else {
+            requestAwaitingSheetClose = request
             editingEntry = nil
+            isRecording = false
             return
         }
         if let url = request.url {

@@ -12,6 +12,7 @@
 		1C10D5000000000000000004 /* ICloudNotesSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C10D5000000000000000003 /* ICloudNotesSync.swift */; };
 		1C10D5000000000000000006 /* NotesMirrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C10D5000000000000000005 /* NotesMirrorTests.swift */; };
 		33A217A7FD2F4CA099F7DCD7 /* PendingRecordingFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4CA0BA4451347BD93413B9A /* PendingRecordingFailureTests.swift */; };
+		390D96234D66A200A7444E89 /* NotesViewRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B11B0563DB887B68398BC25D /* NotesViewRoutingTests.swift */; };
 		41F754CBBD39765465F4D0E4 /* OnDeviceAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCF634D585038B57E618FDC6 /* OnDeviceAudio.swift */; };
 		4A0ACBD0078C891DC8113C61 /* ArticleURLNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56EE9EFBFF1A2A0D8437B29C /* ArticleURLNormalizer.swift */; };
 		663C34A9CC884E40AD59B701 /* FonosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 663C34A9CC884E40AD59B711 /* FonosApp.swift */; };
@@ -285,6 +286,7 @@
 		AA01B001AA014D00AA014D17 /* INV10HistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = INV10HistoryTests.swift; sourceTree = "<group>"; };
 		AA01B001AA014D00AA014D18 /* FonosApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FonosApp.entitlements; sourceTree = "<group>"; };
 		AC1000000000000000000001 /* AudioCaptureWAVCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCaptureWAVCodec.swift; sourceTree = "<group>"; };
+		B11B0563DB887B68398BC25D /* NotesViewRoutingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotesViewRoutingTests.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6A7B8C9D0E102 /* AppQuickAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppQuickAction.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6A7B8C9D0E104 /* AppQuickActionSceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppQuickActionSceneDelegate.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6A7B8C9D0E106 /* AppQuickActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppQuickActionTests.swift; sourceTree = "<group>"; };
@@ -555,6 +557,7 @@
 				E97A1AE391D30021A6E8537B /* TerminationWatchTests.swift */,
 				298333AF17D203BB64BDACF7 /* OnDeviceSTTTests.swift */,
 				B7FA720DFFB7B967DBFB2557 /* ArticleURLNormalizerTests.swift */,
+				B11B0563DB887B68398BC25D /* NotesViewRoutingTests.swift */,
 			);
 			path = FonosAppTests;
 			sourceTree = "<group>";
@@ -984,6 +987,7 @@
 				684757C34CA04E32FFE04071 /* TerminationWatchTests.swift in Sources */,
 				A89219E4F489A9C6A1A63558 /* OnDeviceSTTTests.swift in Sources */,
 				851007434EB8E8AA5C834728 /* ArticleURLNormalizerTests.swift in Sources */,
+				390D96234D66A200A7444E89 /* NotesViewRoutingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
