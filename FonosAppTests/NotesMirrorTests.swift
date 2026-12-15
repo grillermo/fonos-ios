@@ -371,6 +371,43 @@ final class NotesMirrorTests {
         #expect(try text("002.md") == "plain")
     }
 
+    @Test("a note whose title arrives later moves from its number to its slug")
+    func backfilledSlugMovesNote() throws {
+        let id = UUID()
+        let plain = note("plain", created: 1)
+        mirror.sync([plain, note("article", id: id, created: 2)])
+
+        let result = mirror.sync([plain, note("article", id: id, created: 2, slug: "my-article")])
+
+        #expect(result == NotesMirror.Result(written: 1, deleted: 1, unchanged: 1))
+        #expect(try files() == [".fonos-mirror.json", "001.md", "my-article.md"])
+        #expect(try text("my-article.md") == "article")
+    }
+
+    @Test("a note with a numeric slug keeps its file across runs")
+    func numericSlugIsStable() throws {
+        let notes = [note("article", created: 1, slug: "001"), note("plain", created: 2)]
+        mirror.sync(notes)
+        #expect(mirror.sync(notes) == NotesMirror.Result(unchanged: 2))
+        #expect(try files() == [".fonos-mirror.json", "001.md", "002.md"])
+    }
+
+    @Test(
+        "a corrupt manifest cannot direct a slug note into another file",
+        arguments: ["photo.jpg", NotesMirror.manifestName, ".hidden.md"]
+    )
+    func slugNoteIgnoresUnsafeManifestPath(path: String) throws {
+        let id = UUID()
+        let manifest = #"{"\#(id.uuidString)":"\#(path)"}"#
+        if path != NotesMirror.manifestName { try put("keep", at: path) }
+        try put(manifest, at: NotesMirror.manifestName)
+
+        mirror.sync([note("article", id: id, slug: "post")])
+
+        #expect(try text("post.md") == "article")
+        if path != NotesMirror.manifestName { #expect(try text(path) == "keep") }
+    }
+
     // MARK: - iCloud snapshot
 
     @Test("an article note is mirrored under the slug of its title")

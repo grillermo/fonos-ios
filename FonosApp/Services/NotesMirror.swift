@@ -55,7 +55,8 @@ struct PlainMirrorFileSystem: MirrorFileSystem {
 /// `my-article-2.md` on a clash).
 ///
 /// The phone is the source of truth. A note keeps its number for as long as it
-/// exists; new notes take the next number. Files whose bytes already match are
+/// exists, unless it gains a title and moves to its slug; new notes take the
+/// next number. Files whose bytes already match are
 /// left alone. Files for deleted notes are removed, but only files this mirror
 /// wrote, as recorded in a hidden manifest (note id → relative path). Anything
 /// else in the folder is never touched.
@@ -172,12 +173,16 @@ struct NotesMirror: Sendable {
 
         // Notes keep the file they had, as long as no older note already took
         // it: a numbered note its number (also from an old subfolder), an
-        // article note its root file.
+        // article note its root file. An article note still under a number
+        // (its title came later) moves to its slug instead.
         for note in ordered {
             guard let old = previous[note.id.uuidString] else { continue }
             let path: String
             if note.slug?.isEmpty == false {
-                guard !old.contains("/") else { continue }
+                // The manifest may be corrupt: never put note text in a file
+                // that is not a note's.
+                guard Self.isSafePath(old), !old.contains("/") else { continue }
+                if Self.noteNumber(old) != nil, Self.noteNumber("\(note.slug ?? "").md") == nil { continue }
                 path = old
             } else {
                 guard let number = Self.noteNumber((old as NSString).lastPathComponent) else { continue }
