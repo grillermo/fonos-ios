@@ -12,6 +12,11 @@ final class NoteEntry {
     var mode: String
     var durationMs: Double?
     var language: String?
+    /// Normalized article URL (see `ArticleURLNormalizer`); one note per URL.
+    /// Nil for ordinary notes. Optional, so the SwiftData migration is lightweight.
+    var sourceURL: String?
+    /// Title of the article, used to name the note's iCloud Drive file.
+    var sourceTitle: String?
 
     init(
         id: UUID = UUID(),
@@ -21,7 +26,9 @@ final class NoteEntry {
         processedText: String? = nil,
         mode: String = "raw",
         durationMs: Double? = nil,
-        language: String? = nil
+        language: String? = nil,
+        sourceURL: String? = nil,
+        sourceTitle: String? = nil
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -31,5 +38,7 @@ final class NoteEntry {
         self.mode = mode
         self.durationMs = durationMs
         self.language = language
+        self.sourceURL = sourceURL
+        self.sourceTitle = sourceTitle
     }
 }

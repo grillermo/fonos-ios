@@ -114,6 +114,32 @@ struct NoteINV01ModelTests {
         #expect(entry.language == nil)
     }
 
+    // MARK: - Article source fields
+
+    @Test("NoteEntry stores an article's source URL and title, and defaults them to nil")
+    func noteEntrySourceFields() throws {
+        let container = try makeNoteModelContainer()
+        let context = container.mainContext
+
+        let plain = NoteEntry(rawText: "plain")
+        let article = NoteEntry(
+            rawText: "# Title\nhttps://example.com/a\n\n",
+            sourceURL: "https://example.com/a",
+            sourceTitle: "Title"
+        )
+        context.insert(plain)
+        context.insert(article)
+        try context.save()
+
+        let fetched = try context.fetch(FetchDescriptor<NoteEntry>())
+        let fetchedPlain = try #require(fetched.first { $0.id == plain.id })
+        let fetchedArticle = try #require(fetched.first { $0.id == article.id })
+        #expect(fetchedPlain.sourceURL == nil)
+        #expect(fetchedPlain.sourceTitle == nil)
+        #expect(fetchedArticle.sourceURL == "https://example.com/a")
+        #expect(fetchedArticle.sourceTitle == "Title")
+    }
+
     // MARK: - Flat list
 
     @Test("Every inserted NoteEntry is fetched in one flat list, newest first")
