@@ -106,8 +106,10 @@
 		FE0012AA0012AA0012AA0002 /* NoteINV12ExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0012AA0012AA0012AA0001 /* NoteINV12ExportTests.swift */; };
 		FE0016AA0016AA0016AA0002 /* RecordGestureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0016AA0016AA0016AA0001 /* RecordGestureTests.swift */; };
 		FE0017AA0017AA0017AA0002 /* VocabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0017AA0017AA0017AA0001 /* VocabTests.swift */; };
+		FE00F0AA00F0AA00F0AA02 /* WordsClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE00F0AA00F0AA00F0AA01 /* WordsClientTests.swift */; };
 		FE0018AA0018AA0018AA0002 /* VocabBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0018AA0018AA0018AA0001 /* VocabBook.swift */; };
 		FE0019AA0019AA0019AA0002 /* VocabStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0019AA0019AA0019AA0001 /* VocabStore.swift */; };
+		FE00F0BB00F0BB00F0BB02 /* WordsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE00F0BB00F0BB00F0BB01 /* WordsClient.swift */; };
 		FE0020AA0020AA0020AA0002 /* VocabTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0020AA0020AA0020AA0001 /* VocabTab.swift */; };
 		FE0021AA0021AA0021AA0002 /* ScenarioImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0021AA0021AA0021AA0001 /* ScenarioImportTests.swift */; };
 		FE0022AA0022AA0022AA0002 /* ScenarioImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0022AA0022AA0022AA0001 /* ScenarioImporter.swift */; };
@@ -335,8 +337,10 @@
 		FE0012AA0012AA0012AA0001 /* NoteINV12ExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteINV12ExportTests.swift; sourceTree = "<group>"; };
 		FE0016AA0016AA0016AA0001 /* RecordGestureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordGestureTests.swift; sourceTree = "<group>"; };
 		FE0017AA0017AA0017AA0001 /* VocabTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabTests.swift; sourceTree = "<group>"; };
+		FE00F0AA00F0AA00F0AA01 /* WordsClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordsClientTests.swift; sourceTree = "<group>"; };
 		FE0018AA0018AA0018AA0001 /* VocabBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabBook.swift; sourceTree = "<group>"; };
 		FE0019AA0019AA0019AA0001 /* VocabStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabStore.swift; sourceTree = "<group>"; };
+		FE00F0BB00F0BB00F0BB01 /* WordsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordsClient.swift; sourceTree = "<group>"; };
 		FE0020AA0020AA0020AA0001 /* VocabTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabTab.swift; sourceTree = "<group>"; };
 		FE0021AA0021AA0021AA0001 /* ScenarioImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenarioImportTests.swift; sourceTree = "<group>"; };
 		FE0022AA0022AA0022AA0001 /* ScenarioImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenarioImporter.swift; sourceTree = "<group>"; };
@@ -548,6 +552,7 @@
 				RSR002AA002AA002AA002A /* RecordingStopRouterTests.swift */,
 				FE0016AA0016AA0016AA0001 /* RecordGestureTests.swift */,
 				FE0017AA0017AA0017AA0001 /* VocabTests.swift */,
+				FE00F0AA00F0AA00F0AA01 /* WordsClientTests.swift */,
 				FE0021AA0021AA0021AA0001 /* ScenarioImportTests.swift */,
 				FE0033AA0033AA0033AA01A /* ConfigSharingTests.swift */,
 				FE0036AA0036AA0036AA01A /* WAVSegmentTests.swift */,
@@ -642,6 +647,7 @@
 				WP01VON003AA003AA003001A /* NoteService.swift */,
 				B1B2C3D4E5F6A7B8C9D0E102 /* AppQuickAction.swift */,
 				FE0019AA0019AA0019AA0001 /* VocabStore.swift */,
+				FE00F0BB00F0BB00F0BB01 /* WordsClient.swift */,
 				FE0022AA0022AA0022AA0001 /* ScenarioImporter.swift */,
 				CLN015000000000000000001 /* ScenarioImporter+Workflow.swift */,
 				CLN016000000000000000001 /* ScenarioImporter+Decoding.swift */,
@@ -978,6 +984,7 @@
 				RSR002AA002AA002AA002B /* RecordingStopRouterTests.swift in Sources */,
 				FE0016AA0016AA0016AA0002 /* RecordGestureTests.swift in Sources */,
 				FE0017AA0017AA0017AA0002 /* VocabTests.swift in Sources */,
+				FE00F0AA00F0AA00F0AA02 /* WordsClientTests.swift in Sources */,
 				FE0021AA0021AA0021AA0002 /* ScenarioImportTests.swift in Sources */,
 				FE0033AA0033AA0033AA02B /* ConfigSharingTests.swift in Sources */,
 				FE0036AA0036AA0036AA02B /* WAVSegmentTests.swift in Sources */,
@@ -1018,6 +1025,7 @@
 				663C34A9CC884E40AD59B708 /* AppConfig.swift in Sources */,
 				FE0018AA0018AA0018AA0002 /* VocabBook.swift in Sources */,
 				FE0019AA0019AA0019AA0002 /* VocabStore.swift in Sources */,
+				FE00F0BB00F0BB00F0BB02 /* WordsClient.swift in Sources */,
 				FE0022AA0022AA0022AA0002 /* ScenarioImporter.swift in Sources */,
 				CLN015000000000000000002 /* ScenarioImporter+Workflow.swift in Sources */,
 				CLN016000000000000000002 /* ScenarioImporter+Decoding.swift in Sources */,
