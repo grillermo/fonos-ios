@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// matches fonos-core vocab.rs so desktop books import unchanged.
 struct VocabTab: View {
 
+    @EnvironmentObject private var sync: WordsSync
     private let store = VocabStore()
 
     @State private var books: [VocabBook] = []
@@ -15,6 +16,8 @@ struct VocabTab: View {
 
     var body: some View {
         List {
+            WordsServerSection()
+
             Section {
                 ForEach(books) { book in
                     NavigationLink {
@@ -56,6 +59,7 @@ struct VocabTab: View {
         }
         .scrollContentBackground(.hidden)
         .onAppear(perform: reload)
+        .onChange(of: sync.status) { _, _ in reload() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
             importBook(result)
         }
@@ -81,6 +85,11 @@ struct VocabTab: View {
                 }
                 if globalMounts.contains(book.id) {
                     Text("global")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundColor(Color(hex: "#fbbf24"))
+                }
+                if book.id == VocabStore.wordsBookID {
+                    Text("synced")
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundColor(Color(hex: "#fbbf24"))
                 }
