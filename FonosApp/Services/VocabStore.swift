@@ -13,6 +13,9 @@ final class VocabStore: @unchecked Sendable {
 
     /// Book that accumulates rules captured from History corrections.
     static let correctionsBookID = "corrections"
+    /// Book owned by the words server sync (see WordsSync). Its terms are
+    /// overwritten on every successful fetch.
+    static let wordsBookID = "my-projects-words"
 
     static func modeMountKey(_ modeID: String) -> String { "mode:\(modeID)" }
 
@@ -79,8 +82,21 @@ final class VocabStore: @unchecked Sendable {
     /// mounts are retained when their books still exist and pruned otherwise,
     /// preventing stale mode references without erasing valid local
     /// scope choices.
+    /// The server-managed words book is kept.
     func replace(books: [VocabBook], globalMountIDs: [String]) {
         var replacement = state
+        var books = books
+        var globalMountIDs = globalMountIDs
+        // The words book belongs to the server sync, not to the scenario.
+        if !books.contains(where: { $0.id == Self.wordsBookID }),
+           let words = replacement.books.first(where: { $0.id == Self.wordsBookID }) {
+            books.append(words)
+            let wasGlobal = replacement.mounts[Self.globalMountKey, default: []]
+                .contains(Self.wordsBookID)
+            if wasGlobal && !globalMountIDs.contains(Self.wordsBookID) {
+                globalMountIDs.append(Self.wordsBookID)
+            }
+        }
         replacement.books = books
 
         let validBookIDs = Set(books.map(\.id))
@@ -98,6 +114,20 @@ final class VocabStore: @unchecked Sendable {
     }
 
     // MARK: - Mounts
+
+    /// Replaces the words book's terms with the server's list, in served order
+    /// (the server ranks them; the STT prompt keeps terms from the front).
+    /// The first call creates the book and mounts it globally; later calls
+    /// leave enabled/mount state to the user.
+    func applyServerWords(_ terms: [String]) {
+        let existing = book(id: Self.wordsBookID)
+        var words = existing ?? VocabBook(id: Self.wordsBookID, name: "My projects")
+        words.terms = terms
+        upsert(words)
+        if existing == nil {
+            setMounted(true, bookID: Self.wordsBookID, forKey: Self.globalMountKey)
+        }
+    }
 
     func mountedIDs(forKey key: String) -> [String] {
         state.mounts[key] ?? []

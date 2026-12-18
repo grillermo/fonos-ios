@@ -106,6 +106,7 @@
 		FE0012AA0012AA0012AA0002 /* NoteINV12ExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0012AA0012AA0012AA0001 /* NoteINV12ExportTests.swift */; };
 		FE0016AA0016AA0016AA0002 /* RecordGestureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0016AA0016AA0016AA0001 /* RecordGestureTests.swift */; };
 		FE0017AA0017AA0017AA0002 /* VocabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0017AA0017AA0017AA0001 /* VocabTests.swift */; };
+		FE00F0CC00F0CC00F0CC02 /* WordsSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE00F0CC00F0CC00F0CC01 /* WordsSyncTests.swift */; };
 		FE00F0AA00F0AA00F0AA02 /* WordsClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE00F0AA00F0AA00F0AA01 /* WordsClientTests.swift */; };
 		FE0018AA0018AA0018AA0002 /* VocabBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0018AA0018AA0018AA0001 /* VocabBook.swift */; };
 		FE0019AA0019AA0019AA0002 /* VocabStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0019AA0019AA0019AA0001 /* VocabStore.swift */; };
@@ -337,6 +338,7 @@
 		FE0012AA0012AA0012AA0001 /* NoteINV12ExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteINV12ExportTests.swift; sourceTree = "<group>"; };
 		FE0016AA0016AA0016AA0001 /* RecordGestureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordGestureTests.swift; sourceTree = "<group>"; };
 		FE0017AA0017AA0017AA0001 /* VocabTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabTests.swift; sourceTree = "<group>"; };
+		FE00F0CC00F0CC00F0CC01 /* WordsSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordsSyncTests.swift; sourceTree = "<group>"; };
 		FE00F0AA00F0AA00F0AA01 /* WordsClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordsClientTests.swift; sourceTree = "<group>"; };
 		FE0018AA0018AA0018AA0001 /* VocabBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabBook.swift; sourceTree = "<group>"; };
 		FE0019AA0019AA0019AA0001 /* VocabStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabStore.swift; sourceTree = "<group>"; };
@@ -552,6 +554,7 @@
 				RSR002AA002AA002AA002A /* RecordingStopRouterTests.swift */,
 				FE0016AA0016AA0016AA0001 /* RecordGestureTests.swift */,
 				FE0017AA0017AA0017AA0001 /* VocabTests.swift */,
+				FE00F0CC00F0CC00F0CC01 /* WordsSyncTests.swift */,
 				FE00F0AA00F0AA00F0AA01 /* WordsClientTests.swift */,
 				FE0021AA0021AA0021AA0001 /* ScenarioImportTests.swift */,
 				FE0033AA0033AA0033AA01A /* ConfigSharingTests.swift */,
@@ -984,6 +987,7 @@
 				RSR002AA002AA002AA002B /* RecordingStopRouterTests.swift in Sources */,
 				FE0016AA0016AA0016AA0002 /* RecordGestureTests.swift in Sources */,
 				FE0017AA0017AA0017AA0002 /* VocabTests.swift in Sources */,
+				FE00F0CC00F0CC00F0CC02 /* WordsSyncTests.swift in Sources */,
 				FE00F0AA00F0AA00F0AA02 /* WordsClientTests.swift in Sources */,
 				FE0021AA0021AA0021AA0002 /* ScenarioImportTests.swift in Sources */,
 				FE0033AA0033AA0033AA02B /* ConfigSharingTests.swift in Sources */,
