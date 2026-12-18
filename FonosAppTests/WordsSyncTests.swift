@@ -64,3 +64,41 @@ struct WordsBookTests {
         #expect(store.book(id: VocabStore.wordsBookID) != nil)
     }
 }
+
+@Suite("Words server settings")
+struct WordsServerSettingsTests {
+    private func settings() -> WordsServerSettings {
+        WordsServerSettings(
+            defaults: UserDefaults(suiteName: "WordsSettings-\(UUID().uuidString)")!,
+            keychain: KeychainStore(service: "test.words-\(UUID().uuidString)")
+        )
+    }
+
+    @Test("starts with the default URL and no credentials")
+    func defaults() {
+        let s = settings()
+        #expect(s.url == "https://my-projects.chiq.me/words")
+        #expect(s.credentials == nil)
+    }
+
+    @Test("credentials need both a username and a password")
+    func credentialsNeedBoth() throws {
+        let s = settings()
+        try s.save(url: s.url, username: "words", password: "")
+        #expect(s.credentials == nil)
+        try s.save(url: " https://x.test/words ", username: "words", password: "pw")
+        #expect(s.credentials?.url == "https://x.test/words")
+        #expect(s.credentials?.username == "words")
+        #expect(s.credentials?.password == "pw")
+    }
+
+    @Test("remembers the last successful sync")
+    func lastSync() {
+        let s = settings()
+        #expect(s.lastSync == nil)
+        let date = Date(timeIntervalSince1970: 1_000)
+        s.recordSync(count: 33, at: date)
+        #expect(s.lastSync?.count == 33)
+        #expect(s.lastSync?.date == date)
+    }
+}
