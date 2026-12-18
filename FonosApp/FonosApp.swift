@@ -9,6 +9,7 @@ struct FonosApp: App {
 
     let modelContainer: ModelContainer
     private let notesSync: ICloudNotesSync?
+    @StateObject private var wordsSync = WordsSync()
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -48,12 +49,17 @@ struct FonosApp: App {
         WindowGroup {
             ContentView(modelContainer: modelContainer)
                 .modelContainer(modelContainer)
+                .environmentObject(wordsSync)
+                .task { await wordsSync.refresh() }   // launch: onChange below does not fire for the first .active
                 .unexpectedExitAlert()
                 .onOpenURL { url in
                     handleDeepLink(url)
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { notesSync?.schedule() }
+                    if phase == .active {
+                        notesSync?.schedule()
+                        Task { await wordsSync.refresh() }
+                    }
                 }
         }
     }
