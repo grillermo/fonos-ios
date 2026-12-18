@@ -48,10 +48,9 @@ final class WordsSync: ObservableObject {
     /// request is running wait for that one instead of starting another.
     func refresh() async {
         if let inFlight { return await inFlight.value }
-        let task = Task { await self.run() }
+        let task = Task { await self.run(); self.inFlight = nil }
         inFlight = task
         await task.value
-        inFlight = nil
     }
 
     /// Try credentials exactly as typed, without saving them or touching the list.
