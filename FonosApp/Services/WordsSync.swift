@@ -46,8 +46,17 @@ final class WordsSync: ObservableObject {
 
     /// Fetch and apply. Safe to call from every trigger: calls made while a
     /// request is running wait for that one instead of starting another.
-    func refresh() async {
-        if let inFlight { return await inFlight.value }
+    ///
+    /// `force` is for right after the credentials changed: a request already
+    /// running read the old ones, so wait for it to finish and then run a new one.
+    func refresh(force: Bool = false) async {
+        if let running = inFlight {
+            if !force { return await running.value }
+            await running.value
+            // Another forced caller may have started the next run while we waited;
+            // it began after our credentials were saved, so join it.
+            if let next = inFlight { return await next.value }
+        }
         let task = Task { await self.run(); self.inFlight = nil }
         inFlight = task
         await task.value

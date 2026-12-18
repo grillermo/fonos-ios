@@ -94,7 +94,7 @@ struct WordsServerSection: View {
             saveError = "Couldn't save: \(error.localizedDescription)"
             return
         }
-        Task { await sync.refresh() }
+        Task { await sync.refresh(force: true) }
     }
 
     private var statusLine: String {

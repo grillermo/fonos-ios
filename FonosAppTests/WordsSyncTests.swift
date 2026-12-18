@@ -104,6 +104,18 @@ struct WordsServerSettingsTests {
     }
 }
 
+/// Collects values from the stub handler's thread and reads them from the test.
+private final class LockedList: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [String] = []
+    @discardableResult func append(_ item: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        items.append(item); return items.count
+    }
+    var count: Int { lock.lock(); defer { lock.unlock() }; return items.count }
+    var values: [String] { lock.lock(); defer { lock.unlock() }; return items }
+}
+
 extension WordsServerTests {
     @Suite("Words sync")
     @MainActor
@@ -191,6 +203,32 @@ extension WordsServerTests {
             let result = await sync.test(url: "https://x.test/words", username: "u", password: "p")
             #expect(result == .success(count: 2))
             #expect(store.book(id: VocabStore.wordsBookID) == nil)
+        }
+
+        @Test("a forced refresh after an in-flight one runs again with the new credentials")
+        func forcedRefreshUsesNewCredentials() async throws {
+            let gate = DispatchSemaphore(value: 0)
+            let seen = LockedList()
+            StubURLProtocol.handler = { request in
+                let n = seen.append(request.value(forHTTPHeaderField: "Authorization") ?? "")
+                if n == 1 { _ = gate.wait(timeout: .now() + 10) }
+                return (200, Data("a\n".utf8))
+            }
+            let (sync, _, settings) = try make()
+            let first = Task { await sync.refresh() }
+            while seen.count == 0 { try await Task.sleep(for: .milliseconds(10)) }
+
+            try settings.save(url: settings.url, username: "new", password: "secret")
+            let forced = Task { await sync.refresh(force: true) }
+            try await Task.sleep(for: .milliseconds(50))
+            gate.signal()
+            await first.value
+            await forced.value
+
+            let basic = { (user: String, pass: String) in
+                "Basic " + Data("\(user):\(pass)".utf8).base64EncodedString()
+            }
+            #expect(seen.values == [basic("words", "pw"), basic("new", "secret")])
         }
     }
 }
