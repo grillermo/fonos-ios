@@ -102,3 +102,92 @@ struct WordsServerSettingsTests {
         #expect(s.lastSync?.date == date)
     }
 }
+
+@Suite("Words sync", .serialized)
+@MainActor
+struct WordsSyncPolicyTests {
+    private func make(signedIn: Bool = true)
+        -> (sync: WordsSync, store: VocabStore, settings: WordsServerSettings) {
+        let settings = WordsServerSettings(
+            defaults: UserDefaults(suiteName: "WordsPolicy-\(UUID().uuidString)")!,
+            keychain: KeychainStore(service: "test.words-\(UUID().uuidString)")
+        )
+        if signedIn { try? settings.save(url: settings.url, username: "words", password: "pw") }
+        let store = freshStore()
+        let sync = WordsSync(client: WordsClient(session: stubbedSession()),
+                             settings: settings, store: store)
+        return (sync, store, settings)
+    }
+
+    @Test("without credentials nothing is fetched")
+    func needsCredentials() async {
+        var calls = 0
+        StubURLProtocol.handler = { _ in calls += 1; return (200, Data("a\n".utf8)) }
+        let (sync, store, _) = make(signedIn: false)
+        await sync.refresh()
+        #expect(calls == 0)
+        #expect(sync.status == .needsCredentials)
+        #expect(store.book(id: VocabStore.wordsBookID) == nil)
+    }
+
+    @Test("a good answer overwrites the list and records the sync")
+    func success() async {
+        StubURLProtocol.handler = { _ in (200, Data("yosubee\nvvterm\n".utf8)) }
+        let (sync, store, settings) = make()
+        await sync.refresh()
+        #expect(store.book(id: VocabStore.wordsBookID)?.terms == ["yosubee", "vvterm"])
+        #expect(settings.lastSync?.count == 2)
+        guard case .synced(let count, _) = sync.status else { Issue.record("not synced"); return }
+        #expect(count == 2)
+    }
+
+    @Test("offline keeps the cached list")
+    func offlineKeepsCache() async {
+        let (sync, store, _) = make()
+        store.applyServerWords(["cached"])
+        StubURLProtocol.handler = { _ in throw URLError(.notConnectedToInternet) }
+        await sync.refresh()
+        #expect(store.book(id: VocabStore.wordsBookID)?.terms == ["cached"])
+        #expect(sync.status == .failed(.offline))
+    }
+
+    @Test("wrong credentials keep the cached list and say so")
+    func unauthorizedKeepsCache() async {
+        let (sync, store, _) = make()
+        store.applyServerWords(["cached"])
+        StubURLProtocol.handler = { _ in (401, Data()) }
+        await sync.refresh()
+        #expect(store.book(id: VocabStore.wordsBookID)?.terms == ["cached"])
+        #expect(sync.status == .failed(.unauthorized))
+    }
+
+    @Test("an empty list is no data: the cached list stays")
+    func emptyKeepsCache() async {
+        let (sync, store, _) = make()
+        store.applyServerWords(["cached"])
+        StubURLProtocol.handler = { _ in (200, Data("\n".utf8)) }
+        await sync.refresh()
+        #expect(store.book(id: VocabStore.wordsBookID)?.terms == ["cached"])
+        #expect(sync.status == .emptyList)
+    }
+
+    @Test("two refreshes at once make one request")
+    func coalesces() async {
+        var calls = 0
+        StubURLProtocol.handler = { _ in calls += 1; return (200, Data("a\n".utf8)) }
+        let (sync, _, _) = make()
+        async let first: Void = sync.refresh()
+        async let second: Void = sync.refresh()
+        _ = await (first, second)
+        #expect(calls == 1)
+    }
+
+    @Test("test() reports without touching the stored list")
+    func testDoesNotStore() async {
+        StubURLProtocol.handler = { _ in (200, Data("x\ny\n".utf8)) }
+        let (sync, store, _) = make(signedIn: false)
+        let result = await sync.test(url: "https://x.test/words", username: "u", password: "p")
+        #expect(result == .success(count: 2))
+        #expect(store.book(id: VocabStore.wordsBookID) == nil)
+    }
+}
