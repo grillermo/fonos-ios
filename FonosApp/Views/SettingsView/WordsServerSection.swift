@@ -12,6 +12,7 @@ struct WordsServerSection: View {
     @State private var testing = false
     @State private var testMessage: String?
     @State private var saveError: String?
+    @State private var loaded = false
 
     var body: some View {
         Section {
@@ -63,6 +64,10 @@ struct WordsServerSection: View {
             )
         }
         .onAppear {
+            // Attached to a Section, this runs once per row; load only once so
+            // it never overwrites what the user is typing.
+            guard !loaded else { return }
+            loaded = true
             url = settings.url
             username = settings.username
             password = settings.password
@@ -72,8 +77,11 @@ struct WordsServerSection: View {
     private func test() async {
         testing = true
         defer { testing = false }
-        switch await sync.test(url: url, username: username, password: password) {
-        case .success(let count): testMessage = "Works: \(count) words"
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = trimmed.isEmpty ? WordsServerSettings.defaultURL : trimmed
+        switch await sync.test(url: target, username: username, password: password) {
+        case .success(let count):
+            testMessage = count == 0 ? "The server sent an empty list." : "Works: \(count) words"
         case .failure(let failure): testMessage = Self.describe(failure)
         }
     }
