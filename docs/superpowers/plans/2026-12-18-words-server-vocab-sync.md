@@ -550,7 +550,7 @@ private struct UserDefaultsBox: @unchecked Sendable {
 }
 ~~~
 
-(Spec said all three in the Keychain; the last-sync date and count are not secrets and stay in UserDefaults.)
+The last-sync date and count are not secrets, so they stay in UserDefaults.
 
 - [ ] **Step 4: Run the tests.** Expected: the new 3 pass, the 4 from Task 2 still pass.
 
@@ -1040,5 +1040,5 @@ Nothing is shipped by this plan. A device build goes through the existing `./dep
 ## Self-review notes
 
 - Spec coverage: managed book + overwrite (Task 2), order preserved (Task 2 test), credentials required (Tasks 3-4), launch + every foreground (Task 5), offline silent / 401 in Settings only / empty kept (Task 4 + 6), Test button (Tasks 4 + 6), scenario import safe (Task 2).
-- The spec says all three credential fields are in the Keychain; implemented that way (`url`, `username`, `password`), with only last-sync info in UserDefaults.
+- URL, username and password are all in the Keychain, as the spec says; only last-sync info is in UserDefaults.
 - Type names used across tasks: `WordsClient.Failure`, `WordsServerSettings.Credentials`, `WordsSync.Status`, `WordsSync.TestResult`, `VocabStore.wordsBookID`, `VocabStore.applyServerWords`.
