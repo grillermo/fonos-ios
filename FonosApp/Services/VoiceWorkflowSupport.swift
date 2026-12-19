@@ -9,7 +9,11 @@ struct VoiceWorkflowVocabulary: Equatable, Sendable {
 
     init(effectiveBooks: [VocabBook]) {
         self.effectiveBooks = effectiveBooks
-        self.terms = VocabApplier.collectTerms(effectiveBooks)
+        // The words server's names go first: STT prompts keep terms from the front,
+        // and the server lists the names Whisper misspells most at its top.
+        let words = effectiveBooks.filter { $0.id == VocabStore.wordsBookID }
+        let others = effectiveBooks.filter { $0.id != VocabStore.wordsBookID }
+        self.terms = VocabApplier.collectTerms(words + others)
     }
 
     /// The user's rules first, then the project names by sound. Only the words

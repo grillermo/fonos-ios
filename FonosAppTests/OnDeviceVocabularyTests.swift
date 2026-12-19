@@ -31,6 +31,16 @@ struct SoundAlikeCorrectorTests {
         let vocabulary = VoiceWorkflowVocabulary(effectiveBooks: [words, other])
         #expect(vocabulary.correct("open you subi and Dysolar") == "open yosubee and Dysolar")
     }
+
+    @Test("the words server's names lead the vocabulary, whatever the mount order")
+    func wordsBookLeads() {
+        let other = VocabBook(id: "other", name: "Other", terms: ["zeta"])
+        let words = VocabBook(
+            id: VocabStore.wordsBookID, name: "My projects", terms: ["yosubee", "daisolar"]
+        )
+        let vocabulary = VoiceWorkflowVocabulary(effectiveBooks: [other, words])
+        #expect(vocabulary.terms == ["yosubee", "daisolar", "zeta"])
+    }
 }
 
 @Suite("Whisper prompt policy")
