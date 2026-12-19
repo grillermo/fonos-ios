@@ -78,8 +78,16 @@ struct WordsServerSettingsTests {
     @Test("starts with the default URL and no credentials")
     func defaults() {
         let s = settings()
-        #expect(s.url == "https://my-projects.chiq.me/words")
+        #expect(s.url == "https://my-projects.chiq.me/projects")
         #expect(s.credentials == nil)
+    }
+
+    @Test("a saved copy of the old default URL reads as the new one")
+    func oldDefaultURL() throws {
+        let s = settings()
+        try s.save(url: "https://my-projects.chiq.me/words", username: "words", password: "pw")
+        #expect(s.url == "https://my-projects.chiq.me/projects")
+        #expect(s.credentials?.url == "https://my-projects.chiq.me/projects")
     }
 
     @Test("credentials need both a username and a password")

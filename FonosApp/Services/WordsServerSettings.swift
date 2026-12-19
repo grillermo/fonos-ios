@@ -4,7 +4,10 @@ import Foundation
 /// password are all in the Keychain (the password is a secret, and the other
 /// two identify the user's server); only the last-sync info is in UserDefaults.
 struct WordsServerSettings: Sendable {
-    static let defaultURL = "https://my-projects.chiq.me/words"
+    static let defaultURL = "https://my-projects.chiq.me/projects"
+    /// The default until the server renamed its route. Saving the settings
+    /// stored it in the Keychain, so it is still there on existing installs.
+    private static let retiredDefaultURL = "https://my-projects.chiq.me/words"
 
     struct Credentials: Equatable, Sendable {
         let url: String
@@ -21,7 +24,12 @@ struct WordsServerSettings: Sendable {
         self.keychain = keychain
     }
 
-    var url: String { read("url").flatMap { $0.isEmpty ? nil : $0 } ?? Self.defaultURL }
+    var url: String {
+        guard let saved = read("url"), !saved.isEmpty, saved != Self.retiredDefaultURL else {
+            return Self.defaultURL
+        }
+        return saved
+    }
     var username: String { read("username") ?? "" }
     var password: String { read("password") ?? "" }
 
