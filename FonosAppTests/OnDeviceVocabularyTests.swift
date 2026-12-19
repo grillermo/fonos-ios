@@ -32,3 +32,39 @@ struct SoundAlikeCorrectorTests {
         #expect(vocabulary.correct("open you subi and Dysolar") == "open yosubee and Dysolar")
     }
 }
+
+@Suite("Whisper prompt policy")
+struct WhisperPromptPolicyTests {
+    /// One token per byte, so a prompt can be compared as text.
+    private func encode(_ text: String) -> [Int] { text.utf8.map(Int.init) }
+
+    @Test("long audio gets a shorter prompt")
+    func budget() {
+        #expect(WhisperPromptPolicy.tokenBudget(audioSeconds: 12) == 111)
+        #expect(WhisperPromptPolicy.tokenBudget(audioSeconds: 12.1) == 56)
+    }
+
+    @Test("names are kept from the front until the budget is full")
+    func keepsTheFront() {
+        let expected = encode(" Vocabulary: alpha, beta.")
+        let tokens = WhisperPromptPolicy.promptTokens(
+            base: "", names: ["alpha", "beta", "gamma"], budget: expected.count, encode: encode
+        )
+        #expect(tokens == expected)
+    }
+
+    @Test("the base text comes before the names and survives without them")
+    func baseText() {
+        #expect(WhisperPromptPolicy.promptTokens(
+            base: " Notes. ", names: ["alpha"], budget: 111, encode: encode
+        ) == encode(" Notes. Vocabulary: alpha."))
+        #expect(WhisperPromptPolicy.promptTokens(
+            base: "A long base.", names: ["alpha"], budget: 3, encode: encode
+        ) == encode(" A long base."))
+    }
+
+    @Test("nothing to say means no prompt")
+    func noPrompt() {
+        #expect(WhisperPromptPolicy.promptTokens(base: " ", names: [], budget: 111, encode: encode) == nil)
+    }
+}

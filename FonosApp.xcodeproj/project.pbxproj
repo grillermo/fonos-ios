@@ -98,6 +98,7 @@
 		E7572BFD5F100571493D62B0 /* ProcessMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CFAD31DA2B4FB6014C614BD /* ProcessMemory.swift */; };
 		ERT000000000000000000002 /* EndpointRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = ERT000000000000000000001 /* EndpointRouter.swift */; };
 		F10000000000000000000011 /* VoiceWorkflowSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* VoiceWorkflowSupport.swift */; };
+		FE00F0FF00F0FF00F0FF0002 /* WhisperPromptPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE00F0FF00F0FF00F0FF0001 /* WhisperPromptPolicy.swift */; };
 		FE00F0EE00F0EE00F0EE0002 /* SoundAlikeCorrector.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE00F0EE00F0EE00F0EE0001 /* SoundAlikeCorrector.swift */; };
 		F10000000000000000000013 /* VoiceWorkflowIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000003 /* VoiceWorkflowIntegrationTests.swift */; };
 		F8BD18081AC5EEF4280044D9 /* PendingRecordingStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AEE44FD0FD7CB450C2E3FA7 /* PendingRecordingStoreTests.swift */; };
@@ -335,6 +336,7 @@
 		E97A1AE391D30021A6E8537B /* TerminationWatchTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TerminationWatchTests.swift; sourceTree = "<group>"; };
 		ERT000000000000000000001 /* EndpointRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointRouter.swift; sourceTree = "<group>"; };
 		F10000000000000000000001 /* VoiceWorkflowSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceWorkflowSupport.swift; sourceTree = "<group>"; };
+		FE00F0FF00F0FF00F0FF0001 /* WhisperPromptPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperPromptPolicy.swift; sourceTree = "<group>"; };
 		FE00F0EE00F0EE00F0EE0001 /* SoundAlikeCorrector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundAlikeCorrector.swift; sourceTree = "<group>"; };
 		F10000000000000000000003 /* VoiceWorkflowIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceWorkflowIntegrationTests.swift; sourceTree = "<group>"; };
 		F6DDEA9D62FB4BBDBF863976 /* PendingRecordingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingRecordingsView.swift; sourceTree = "<group>"; };
@@ -643,6 +645,7 @@
 				WP03001AA003001AA003001A /* FonosSTT.swift */,
 				50BA9D99CDBC44ABA7E645A8 /* LLMService.swift */,
 				F10000000000000000000001 /* VoiceWorkflowSupport.swift */,
+				FE00F0FF00F0FF00F0FF0001 /* WhisperPromptPolicy.swift */,
 				FE00F0EE00F0EE00F0EE0001 /* SoundAlikeCorrector.swift */,
 				A20000000000000000000002 /* WorkflowMigration.swift */,
 				A20000000000000000000006 /* VoiceWorkflowContracts.swift */,
@@ -1069,6 +1072,7 @@
 				CLN001000000000000000002 /* WhisperSTT.swift in Sources */,
 				663C34A9CC884E40AD59B70B /* LLMService.swift in Sources */,
 				F10000000000000000000011 /* VoiceWorkflowSupport.swift in Sources */,
+				FE00F0FF00F0FF00F0FF0002 /* WhisperPromptPolicy.swift in Sources */,
 				FE00F0EE00F0EE00F0EE0002 /* SoundAlikeCorrector.swift in Sources */,
 				A20000000000000000000011 /* WorkflowDefinition.swift in Sources */,
 				CLN002000000000000000002 /* WorkflowCanonicalLLM.swift in Sources */,
