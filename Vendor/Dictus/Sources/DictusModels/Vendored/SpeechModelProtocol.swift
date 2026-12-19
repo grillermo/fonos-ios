@@ -200,6 +200,8 @@ class WhisperKitEngine: SpeechModelProtocol {
     /// engine out, or they re-create issue #426: `prewarm: true, load: true` compiles
     /// and loads the weights and runs no inference, so the Neural Engine's per-shape
     /// specialization lands in the user's first dictation instead.
+    ///
+    /// Fonos: `OnDeviceModels.load` does call this, and `PromptEndGuard` is installed only here.
     func prepare(modelIdentifier: String) async throws {
         // Skip if same model is already loaded
         if loadedModelName == modelIdentifier, whisperKit != nil {
