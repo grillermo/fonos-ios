@@ -18,8 +18,12 @@
 4. `Shims/NotificationNames.swift`: two names copied from `DictusApp/DictusApp.swift`.
 5. `Shims/DictationCoordinator.swift`: Fonos-written stand-in with only the members ModelManager calls.
 6. `Facade/OnDeviceModels.swift`: Fonos-written public API.
+7. `Vendored/SpeechModelProtocol.swift`: `WhisperKitEngine` installs `PromptEndGuard` in `prepare` and has a
+   `transcribe` that takes a prompt (both marked `Fonos:`).
+8. `Facade/PromptEndGuard.swift`: Fonos-written filter for Argmax #372. Remove it with the first WhisperKit
+   release that includes the fix.
 
 ## Updating
 
-Repeat Task 3 of the plan against the new tag, re-apply changes 1–2, rebuild, and
+Repeat Task 3 of the plan against the new tag, re-apply changes 1–2 and 7, rebuild, and
 fix any new app-only symbol by copying it into `Shims/` (and listing it above).

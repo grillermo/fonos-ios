@@ -225,6 +225,10 @@ class WhisperKitEngine: SpeechModelProtocol {
         )
 
         let kit = try await WhisperKit(config)
+        // Fonos: lets `transcribe` pass a prompt without getting empty text back.
+        if let tokenizer = kit.tokenizer {
+            kit.textDecoder.logitsFilters = [PromptEndGuard(specialTokens: tokenizer.specialTokens)]
+        }
         self.whisperKit = kit
         self.loadedModelName = modelIdentifier
     }
@@ -276,6 +280,15 @@ class WhisperKitEngine: SpeechModelProtocol {
     }
 
     func transcribe(audioSamples: [Float], language: String?) async throws -> SpeechTranscription {
+        try await transcribe(audioSamples: audioSamples, language: language, prompt: nil)
+    }
+
+    /// Fonos: `prompt` turns the model's text encoder into the initial prompt tokens.
+    func transcribe(
+        audioSamples: [Float],
+        language: String?,
+        prompt: OnDevicePromptBuilder?
+    ) async throws -> SpeechTranscription {
         guard let whisperKit else {
             throw TranscriptionError.notReady
         }
@@ -302,7 +315,7 @@ class WhisperKitEngine: SpeechModelProtocol {
         // `detectLanguage: true` is designed to work together with the prefill
         // (the detected token replaces the forced one). In follow/explicit
         // modes the language is set and detection stays off, as before.
-        let options = DecodingOptions(
+        var options = DecodingOptions(
             task: .transcribe,
             language: language,
             temperature: 0.0,
@@ -312,6 +325,16 @@ class WhisperKitEngine: SpeechModelProtocol {
             skipSpecialTokens: true,
             chunkingStrategy: .vad
         )
+        if let prompt, let tokenizer = whisperKit.tokenizer {
+            let tokens = prompt { text in
+                tokenizer.encode(text: text).filter { $0 < tokenizer.specialTokens.specialTokenBegin }
+            }
+            if let tokens {
+                options.promptTokens = tokens
+                // This check reads the first prediction, which belongs to the prompt here.
+                options.firstTokenLogProbThreshold = nil
+            }
+        }
 
         let results: [TranscriptionResult] = try await whisperKit.transcribe(
             audioArray: audioSamples,

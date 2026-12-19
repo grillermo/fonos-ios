@@ -33,6 +33,10 @@ public struct OnDeviceTranscription: Equatable, Sendable {
     }
 }
 
+/// Builds Whisper's initial prompt. It receives the loaded model's text encoder
+/// and returns the prompt tokens, or nil for no prompt.
+public typealias OnDevicePromptBuilder = @Sendable (_ encode: (String) -> [Int]) -> [Int]?
+
 public enum OnDeviceModelsError: LocalizedError, Equatable {
     case unknownModel(String)
     case emptyAudio
@@ -138,13 +142,24 @@ public final class OnDeviceModels: ObservableObject {
     }
 
     /// Transcribes 16 kHz mono Float32 samples. `language` is a code like "es",
-    /// or nil for auto-detect (Parakeet always auto-detects).
-    public func transcribe(samples: [Float], modelID: String, language: String?) async throws -> OnDeviceTranscription {
+    /// or nil for auto-detect (Parakeet always auto-detects). Only the WhisperKit
+    /// models take a `prompt`; the other engines ignore it.
+    public func transcribe(
+        samples: [Float],
+        modelID: String,
+        language: String?,
+        prompt: OnDevicePromptBuilder? = nil
+    ) async throws -> OnDeviceTranscription {
         guard !samples.isEmpty else { throw OnDeviceModelsError.emptyAudio }
         let loadMilliseconds = try await load(modelID)
         guard let engine else { throw OnDeviceModelsError.unknownModel(modelID) }
         let started = Date()
-        let result = try await engine.transcribe(audioSamples: samples, language: language)
+        let result: SpeechTranscription
+        if let whisper = engine as? WhisperKitEngine {
+            result = try await whisper.transcribe(audioSamples: samples, language: language, prompt: prompt)
+        } else {
+            result = try await engine.transcribe(audioSamples: samples, language: language)
+        }
         return OnDeviceTranscription(
             text: result.text,
             modelID: modelID,

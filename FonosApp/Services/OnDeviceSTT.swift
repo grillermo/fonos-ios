@@ -4,8 +4,8 @@ import Foundation
 /// Speech-to-text on the phone, through the vendored Dictus engines (WhisperKit,
 /// Parakeet, Nemotron). The profile's `modelID` is a Dictus catalogue identifier.
 ///
-/// Vocabulary and prompt hints are not passed on: Parakeet takes none, and
-/// WhisperKit's `promptTokens` is reported to return empty text (Argmax #372).
+/// The WhisperKit models get the vocabulary and the mode's hint as their initial
+/// prompt. Parakeet and Nemotron take none and ignore it.
 struct OnDeviceSTT: STTProvider {
     static let provider = "ondevice"
 
@@ -14,7 +14,24 @@ struct OnDeviceSTT: STTProvider {
     var runLog: OnDeviceRunLog = .shared
 
     func transcribe(audioData: Data, language: String?) async throws -> String {
+        try await transcribe(audioData: audioData, language: language, vocabulary: [], promptHint: "")
+    }
+
+    func transcribe(
+        audioData: Data,
+        language: String?,
+        vocabulary: [String],
+        promptHint: String
+    ) async throws -> String {
         let samples = try OnDeviceAudio.samples(fromWAV: audioData)
+        let budget = WhisperPromptPolicy.tokenBudget(
+            audioSeconds: Double(samples.count) / OnDeviceAudio.sampleRate
+        )
+        let prompt: OnDevicePromptBuilder = { encode in
+            WhisperPromptPolicy.promptTokens(
+                base: promptHint, names: vocabulary, budget: budget, encode: encode
+            )
+        }
         let code = STTLanguageCode.normalized(language)
         let modelID = modelID
         watch.resetPeak()
@@ -22,7 +39,9 @@ struct OnDeviceSTT: STTProvider {
             try await OnDeviceModels.shared.load(modelID)
         }
         let result = try await watch.during(.transcribing, modelID: modelID) {
-            try await OnDeviceModels.shared.transcribe(samples: samples, modelID: modelID, language: code)
+            try await OnDeviceModels.shared.transcribe(
+                samples: samples, modelID: modelID, language: code, prompt: prompt
+            )
         }
         runLog.append(OnDeviceRun(
             modelID: modelID,
