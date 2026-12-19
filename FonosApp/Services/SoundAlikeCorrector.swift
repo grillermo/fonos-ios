@@ -9,8 +9,6 @@ import Foundation
 /// letters ("mema", "awh") are skipped: too many ordinary words sound like them.
 enum SoundAlikeCorrector {
     private static let minimumKeyLength = 5
-    /// From this length on, one different vowel inside the word is tolerated.
-    private static let minimumFuzzyLength = 7
 
     static func correct(_ text: String, names: [String]) -> String {
         let candidates = Dictionary(grouping: names.compactMap(Candidate.init), by: \.wordCount)
@@ -25,7 +23,7 @@ enum SoundAlikeCorrector {
             var match: Candidate?
             for wordCount in wordCounts {
                 guard let spoken = spokenKey(text, words: words, at: index, wordCount: wordCount) else { continue }
-                match = candidates[wordCount]?.first { soundsAlike(spoken, $0.key) }
+                match = candidates[wordCount]?.first { $0.key == spoken }
                 if match != nil { break }
             }
             guard let match else {
@@ -47,13 +45,16 @@ enum SoundAlikeCorrector {
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .lowercased()
         key.removeAll { !isWordCharacter($0) }
-        for (pattern, replacement) in soundRules {
-            key = key.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
+        for (rule, template) in soundRules {
+            key = rule.stringByReplacingMatches(
+                in: key, range: NSRange(key.startIndex..., in: key), withTemplate: template
+            )
         }
         return key
     }
 
-    private static let soundRules: [(String, String)] = [
+    /// The rules assume English-style spellings of the names.
+    private static let soundRules: [(NSRegularExpression, String)] = [
         ("ph", "f"),
         ("ee|ea|ie|ey|ay|ai|ei|y", "i"),
         ("oo|ou", "u"),
@@ -61,7 +62,9 @@ enum SoundAlikeCorrector {
         ("c", "s"),
         ("z", "s"),
         ("(.)\\1+", "$1"),
-    ]
+    ].map { pattern, template in
+        (try! NSRegularExpression(pattern: pattern), template)
+    }
 
     private struct Candidate {
         let name: String
@@ -92,17 +95,6 @@ enum SoundAlikeCorrector {
             guard gap.allSatisfy({ $0 == " " || $0 == "-" || $0 == "_" }) else { return nil }
         }
         return soundKey(String(text[words[index].lowerBound..<words[index + wordCount - 1].upperBound]))
-    }
-
-    private static func soundsAlike(_ spoken: String, _ name: String) -> Bool {
-        if spoken == name { return true }
-        let a = Array(spoken), b = Array(name)
-        guard a.count == b.count, a.count >= minimumFuzzyLength else { return false }
-        let differences = a.indices.filter { a[$0] != b[$0] }
-        guard differences.count == 1, let position = differences.first,
-              position > 0, position < a.count - 1 else { return false }
-        let vowels: Set<Character> = ["a", "e", "i", "o", "u"]
-        return vowels.contains(a[position]) && vowels.contains(b[position])
     }
 
     private static func wordRanges(in text: String) -> [Range<String.Index>] {

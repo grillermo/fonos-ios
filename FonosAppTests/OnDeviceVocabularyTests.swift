@@ -15,7 +15,7 @@ struct SoundAlikeCorrectorTests {
 
     @Test("ordinary speech is left alone")
     func leavesOrdinarySpeech() {
-        for text in ["yo subí ayer", "ventas, libres", "la mima de la casa", ""] {
+        for text in ["yo subí ayer", "ventas, libres", "la mima de la casa", "desolar el campo", "ventas libros", ""] {
             #expect(SoundAlikeCorrector.correct(text, names: names) == text)
         }
         #expect(SoundAlikeCorrector.correct("Open Yosubi", names: []) == "Open Yosubi")
