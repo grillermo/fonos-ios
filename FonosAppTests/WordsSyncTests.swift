@@ -23,8 +23,16 @@ struct WordsBookTests {
         store.applyServerWords(["yosubee", "vvterm"])
         let book = store.book(id: VocabStore.wordsBookID)
         #expect(book?.terms == ["yosubee", "vvterm"])
-        #expect(book?.name == "My projects")
+        #expect(book?.name == "My apps")
         #expect(store.mountedIDs(forKey: VocabStore.globalMountKey) == [VocabStore.wordsBookID])
+    }
+
+    @Test("a book still carrying the old default name gets the new one")
+    func renamesOldDefaultName() {
+        let store = freshStore()
+        store.upsert(VocabBook(id: VocabStore.wordsBookID, name: "My projects", terms: ["a"]))
+        store.applyServerWords(["b"])
+        #expect(store.book(id: VocabStore.wordsBookID)?.name == "My apps")
     }
 
     @Test("later applies replace the terms in served order and respect the user's choices")
@@ -78,16 +86,18 @@ struct WordsServerSettingsTests {
     @Test("starts with the default URL and no credentials")
     func defaults() {
         let s = settings()
-        #expect(s.url == "https://my-projects.chiq.me/projects")
+        #expect(s.url == "https://my-apps.chiq.me/apps")
         #expect(s.credentials == nil)
     }
 
-    @Test("a saved copy of the old default URL reads as the new one")
-    func oldDefaultURL() throws {
+    @Test("a saved copy of an old default URL reads as the new one", arguments: [
+        "https://my-projects.chiq.me/words", "https://my-projects.chiq.me/projects",
+    ])
+    func oldDefaultURL(old: String) throws {
         let s = settings()
-        try s.save(url: "https://my-projects.chiq.me/words", username: "words", password: "pw")
-        #expect(s.url == "https://my-projects.chiq.me/projects")
-        #expect(s.credentials?.url == "https://my-projects.chiq.me/projects")
+        try s.save(url: old, username: "words", password: "pw")
+        #expect(s.url == "https://my-apps.chiq.me/apps")
+        #expect(s.credentials?.url == "https://my-apps.chiq.me/apps")
     }
 
     @Test("credentials need both a username and a password")

@@ -15,7 +15,10 @@ final class VocabStore: @unchecked Sendable {
     static let correctionsBookID = "corrections"
     /// Book owned by the words server sync (see WordsSync). Its terms are
     /// overwritten on every successful fetch.
+    /// The id is stored on devices and in exports, so it keeps its first name.
     static let wordsBookID = "my-projects-words"
+    private static let wordsBookName = "My apps"
+    private static let retiredWordsBookName = "My projects"
 
     static func modeMountKey(_ modeID: String) -> String { "mode:\(modeID)" }
 
@@ -121,7 +124,8 @@ final class VocabStore: @unchecked Sendable {
     /// leave enabled/mount state to the user.
     func applyServerWords(_ terms: [String]) {
         let existing = book(id: Self.wordsBookID)
-        var words = existing ?? VocabBook(id: Self.wordsBookID, name: "My projects")
+        var words = existing ?? VocabBook(id: Self.wordsBookID, name: Self.wordsBookName)
+        if words.name == Self.retiredWordsBookName { words.name = Self.wordsBookName }
         words.terms = terms
         upsert(words)
         if existing == nil {

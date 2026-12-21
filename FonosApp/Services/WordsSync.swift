@@ -1,6 +1,6 @@
 import Foundation
 
-/// Keeps the "My projects" vocab book in step with the words server.
+/// Keeps the "My apps" vocab book in step with the words server.
 ///
 /// The server always wins: a good answer overwrites the book's terms. Anything
 /// else (offline, wrong credentials, an empty answer) leaves the cached book

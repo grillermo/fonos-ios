@@ -16,7 +16,7 @@ struct VoiceWorkflowVocabulary: Equatable, Sendable {
         self.terms = VocabApplier.collectTerms(words + others)
     }
 
-    /// The user's rules first, then the project names by sound. Only the words
+    /// The user's rules first, then the app names by sound. Only the words
     /// server's book takes part: other books hold ordinary terms, which sound
     /// like too many other words.
     func correct(_ text: String) -> String {

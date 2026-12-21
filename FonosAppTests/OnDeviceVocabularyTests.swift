@@ -23,7 +23,7 @@ struct SoundAlikeCorrectorTests {
 
     @Test("the workflow corrects only with the words server's book, after the rules")
     func workflowUsesTheWordsBook() {
-        let words = VocabBook(id: VocabStore.wordsBookID, name: "My projects", terms: ["yosubee"])
+        let words = VocabBook(id: VocabStore.wordsBookID, name: "My apps", terms: ["yosubee"])
         let other = VocabBook(
             id: "other", name: "Other", terms: ["daisolar"],
             rules: [VocabRule(from: "you subi", to: "Yosubi")]
@@ -36,7 +36,7 @@ struct SoundAlikeCorrectorTests {
     func wordsBookLeads() {
         let other = VocabBook(id: "other", name: "Other", terms: ["zeta"])
         let words = VocabBook(
-            id: VocabStore.wordsBookID, name: "My projects", terms: ["yosubee", "daisolar"]
+            id: VocabStore.wordsBookID, name: "My apps", terms: ["yosubee", "daisolar"]
         )
         let vocabulary = VoiceWorkflowVocabulary(effectiveBooks: [other, words])
         #expect(vocabulary.terms == ["yosubee", "daisolar", "zeta"])

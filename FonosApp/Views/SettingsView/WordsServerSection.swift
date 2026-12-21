@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings › Vocab › Words server: where the "My projects" word list comes
+/// Settings › Vocab › Words server: where the "My apps" word list comes
 /// from. Nothing syncs until a username and password are saved.
 struct WordsServerSection: View {
     @EnvironmentObject private var sync: WordsSync
@@ -57,8 +57,8 @@ struct WordsServerSection: View {
         } footer: {
             Text(
                 """
-                Your own server's list of project names that speech recognition \
-                tends to misspell. It replaces the "My projects" book every time \
+                Your own server's list of app names that speech recognition \
+                tends to misspell. It replaces the "My apps" book every time \
                 the app opens; offline, the last list keeps working.
                 """
             )
