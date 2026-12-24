@@ -9,6 +9,7 @@ import SwiftUI
 struct EditNoteSheet: View {
     @ObservedObject var noteViewModel: NoteViewModel
     let onSave: (String) throws -> Void
+    let onDelete: () throws -> Void
 
     private let entryID: UUID
     // In @State because this view is rebuilt from the note, which the
@@ -18,18 +19,23 @@ struct EditNoteSheet: View {
     @State private var showRecordSheet = false
     @State private var showCopied = false
     @State private var copiedReset: Task<Void, Never>?
+    @State private var confirmDelete = false
+    @State private var deleteError: String?
     @FocusState private var isEditing: Bool
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
 
     init(
         entry: NoteEntry,
         noteViewModel: NoteViewModel,
         load: @escaping () -> String?,
-        onSave: @escaping (String) throws -> Void
+        onSave: @escaping (String) throws -> Void,
+        onDelete: @escaping () throws -> Void
     ) {
         let shownText = entry.processedText ?? entry.rawText
         self.noteViewModel = noteViewModel
         self.onSave = onSave
+        self.onDelete = onDelete
         self.entryID = entry.id
         self._autosaver = State(initialValue: NoteAutosaver(originalText: shownText, load: load, save: onSave))
         self._text = State(initialValue: shownText)
@@ -61,6 +67,8 @@ struct EditNoteSheet: View {
                         roundIcon("square.and.arrow.up")
                     }
                     .accessibilityLabel("Share")
+                    .disabled(isBlank)
+                    .opacity(isBlank ? 0.4 : 1)
 
                     // Copies the text as shown (edits included); the icon turns
                     // into a checkmark for a moment to confirm it.
@@ -68,14 +76,41 @@ struct EditNoteSheet: View {
                         roundIcon(showCopied ? "checkmark" : "doc.on.doc")
                     }
                     .accessibilityLabel(showCopied ? "Copied" : "Copy")
+                    .disabled(isBlank)
+                    .opacity(isBlank ? 0.4 : 1)
+
+                    // Deletes the whole note, after a confirmation, and closes
+                    // the editor. Works on a blank note too.
+                    Button {
+                        isEditing = false
+                        confirmDelete = true
+                    } label: {
+                        roundIcon("trash")
+                    }
+                    .accessibilityLabel("Delete")
                 }
-                .disabled(isBlank)
-                .opacity(isBlank ? 0.4 : 1)
                 .padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             }
             .navigationTitle("Edit Note")
             .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("Delete this note?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete", role: .destructive, action: deleteNote)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This cannot be undone.")
+            }
+            .alert(
+                "Note Could Not Be Deleted",
+                isPresented: Binding(
+                    get: { deleteError != nil },
+                    set: { if !$0 { deleteError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { deleteError = nil }
+            } message: {
+                Text(deleteError ?? "")
+            }
         }
         .onAppear { isEditing = true }
         .task {
@@ -104,6 +139,15 @@ struct EditNoteSheet: View {
     private func autosave() {
         let merged = autosaver.autosave(text)
         if merged != text { text = merged }
+    }
+
+    private func deleteNote() {
+        do {
+            try autosaver.delete(onDelete)
+            dismiss()
+        } catch {
+            deleteError = error.localizedDescription
+        }
     }
 
     private func roundIcon(_ systemName: String) -> some View {

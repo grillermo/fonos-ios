@@ -205,4 +205,39 @@ struct NoteAutosaverTests {
 
         #expect(log.saved == ["one two", "one"])
     }
+
+    @Test("deleting the note stops autosave, so closing the editor does not write it back")
+    func noAutosaveAfterDelete() throws {
+        let log = SaveLog()
+        let autosaver = makeAutosaver(log)
+        var deleted = false
+
+        autosaver.autosave("one two")
+        try autosaver.delete { deleted = true }
+        autosaver.autosave("one two three")
+
+        #expect(deleted)
+        #expect(log.saved == ["one two"])
+    }
+
+    @Test("a failed delete reports the error and leaves the note open to edit")
+    func deleteFailureThrowsAndKeepsAutosaving() throws {
+        let log = SaveLog()
+        let autosaver = makeAutosaver(log)
+
+        #expect(throws: SaveFailed.self) { try autosaver.delete { throw SaveFailed() } }
+        autosaver.autosave("one two")
+
+        #expect(log.saved == ["one two"])
+    }
+
+    @Test("deleting a stored note removes it and a later tick does not fail on it")
+    func deleteStoredNote() throws {
+        let (autosaver, service, id) = try makeStoredAutosaver("one")
+
+        try autosaver.delete { try service.deleteEntries([id]) }
+        autosaver.autosave("one two")
+
+        #expect(service.allEntries().isEmpty)
+    }
 }

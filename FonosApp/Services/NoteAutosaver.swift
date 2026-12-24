@@ -3,8 +3,8 @@ import os.log
 
 private let autosaveLog = Logger(subsystem: "com.fonos.ios", category: "NoteAutosaver")
 
-/// Keeps an open note on disk while it is edited, and decides what Done and
-/// Cancel leave behind once the autosaves have already changed the note.
+/// Keeps an open note on disk while it is edited, and decides what Done,
+/// Cancel and Delete leave behind once the autosaves have already changed the note.
 ///
 /// The editor is not the only writer: a background retry appends its transcript
 /// to the stored note. `load` reads the note, so that text is taken into the
@@ -16,7 +16,7 @@ final class NoteAutosaver {
     private let load: () -> String?
     private let save: (String) throws -> Void
     private var savedText: String
-    /// Set by Done and Cancel, so a tick during the sheet's closing animation
+    /// Set by Done, Cancel and Delete, so a tick during the sheet's closing animation
     /// cannot write over what they decided.
     private var isFinished = false
 
@@ -58,6 +58,14 @@ final class NoteAutosaver {
     /// Cancel: the note goes back to the text it opened with.
     func revert() throws {
         try write(originalText)
+        isFinished = true
+    }
+
+    /// Delete: runs `deleteNote`, then stops saving, so neither a tick nor
+    /// the sheet closing writes the deleted note back. A failed delete
+    /// rethrows and leaves the note open to edit, still autosaved.
+    func delete(_ deleteNote: () throws -> Void) throws {
+        try deleteNote()
         isFinished = true
     }
 

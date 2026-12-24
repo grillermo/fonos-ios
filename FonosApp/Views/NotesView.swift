@@ -111,7 +111,14 @@ struct NotesView: View {
                     entry: entry,
                     noteViewModel: noteViewModel,
                     load: { noteService.shownText(of: entry.id) },
-                    onSave: { try noteService.updateEntry(entry.id, text: $0) }
+                    onSave: { try noteService.updateEntry(entry.id, text: $0) },
+                    onDelete: {
+                        try noteService.deleteEntries([entry.id])
+                        // Drop the deleted model at once, so neither this sheet
+                        // nor the list reads it again while the sheet closes.
+                        editingEntry = nil
+                        reloadEntries()
+                    }
                 )
             }
             .alert(
